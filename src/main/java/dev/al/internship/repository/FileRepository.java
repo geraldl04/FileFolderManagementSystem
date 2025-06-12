@@ -1,0 +1,19 @@
+package dev.al.internship.repository;
+
+import dev.al.internship.entity.File;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+
+@Repository
+public interface FileRepository extends JpaRepository<File, Long> {
+
+    //e njejte me SELECT * FROM file WHERE name = ? , perdorim optional ne rastet kur kthen null , per t shtuar
+    //throw exception , map , dhe jap vlere default
+    Optional<File> findByFilename(String name);
+
+    //e njejte me DELETE FROM file WHERE name = ?
+    void deleteByFilename(String name);
+
+}
