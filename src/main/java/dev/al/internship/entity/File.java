@@ -1,10 +1,7 @@
 package dev.al.internship.entity;
 
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -19,6 +16,8 @@ public class File {
     @GeneratedValue(strategy  = GenerationType.IDENTITY)
     private int id;
 
+
+    @Column(unique = true)
     private String filename ;
 
     private Long size ;

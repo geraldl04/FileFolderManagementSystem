@@ -3,6 +3,7 @@ package dev.al.internship.controller;
 
 import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.File;
+import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.service.FileService;
 import lombok.RequiredArgsConstructor;
@@ -12,19 +13,30 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
+
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("/files")
+@RequestMapping("/file")
 public class FileController {
 
     @Autowired
     private final FileService fileService;
 
+    @Autowired
+    private final FileStorageProperties fileStorageProperties;
+
     //response entity eshte nje klase qe perfaqson te gjithe http response  , status code , header , body
     //pra perdoret per konfigurimin e http response , eshte generic type
     //nese duam ta perdorim ne endpoint duhet ta kthejme ate
 
-    @PostMapping("/ruajFile")
+    @PostMapping("/save")
     public ResponseEntity<ApiResponse<File>> ruajFile(@RequestBody File file) {
         if (file.getFilename() != null) {
             File fileIRuajtur = fileService.saveFile(file);
@@ -38,7 +50,34 @@ public class FileController {
         }
     }
 
-    @PostMapping("/uploadFile")
+    @PostMapping("/delete")
+    public ResponseEntity<ApiResponse<String>> deleteFile(@RequestBody File file) {
+        if(file.getFilename() != null && file !=null ) {
+            try {
+                fileService.deleteFile(file.getFilename());
+
+                ApiResponse<String> response = ResponseUtil.success(
+                        "File u fshi me sukses",
+                        file.getFilename(),
+                        //kthen nje single map te pamodifikushem
+                        Map.of("Fshire", true)
+                );
+
+                return ResponseEntity.status(HttpStatus.OK).body(response);
+
+            } catch (RuntimeException e) {
+                e.printStackTrace();
+                ApiResponse<String> response = ResponseUtil.error("Gabim gjate fshirjes " + e.getMessage(), null);
+                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+            }
+        }else {
+            ApiResponse<String> response = ResponseUtil.error("Emri i filet eshte bosh ose null", null);
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+
+    }
+
+    @PostMapping("/upload")
     public ResponseEntity<ApiResponse<File>> uploadFile(@RequestParam("file") MultipartFile file) {
         try {
             if (file != null && !file.isEmpty()) {
@@ -56,11 +95,42 @@ public class FileController {
         }
     }
 
-    @PostMapping("/renameFile")
+    @PostMapping("/uploadToPath")
+    public ResponseEntity<ApiResponse<File>> uploadToPath(
+            @RequestParam("file") MultipartFile file,
+            @RequestParam("path") String relativePath) {
+
+
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("timestamp", LocalDateTime.now());
+        metadata.put("contentType", file.getContentType() );
+
+        if (file == null || file.isEmpty()) {
+            ApiResponse<File> response = ResponseUtil.error("File  bosh ose null", null);
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+
+        try {
+            File uploadedFile = fileService.uploadFileToPath(file, relativePath);
+            ApiResponse<File> response = ResponseUtil.success("FFile u ngarkuar ne path  " + relativePath, uploadedFile, metadata);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
+        } catch (RuntimeException e) {
+            ApiResponse<File> response = ResponseUtil.error("Gabim gjateuplodimit  " + e.getMessage(), null);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+
+    @PostMapping("/rename")
+
+    //tek rename file emri vjeter dhe emri i ri duhet te permbajn dhe .typeOfDoc ne vleredhenie psh .pdf . word
+    //po e rregullojte service qe vetem emri i vjeter te jepet tamam , emri i ri mund te jepet dhe pa percaktim tipi dokumenti
     public ResponseEntity<ApiResponse<File>> renameFile( @RequestParam String emriVjeter,
                                                          @RequestParam String emriIRi) {
 
         try {
+
             if (emriVjeter != null && !emriVjeter.isEmpty() && emriIRi != null && !emriIRi.isEmpty()) {
                 File filePasRename = fileService.renameFile(emriVjeter, emriIRi);
                 ApiResponse<File> response = ResponseUtil.success("Emri file u ndryshua", filePasRename, null);
@@ -77,20 +147,32 @@ public class FileController {
 
     }
 
-    @GetMapping("/downloadFile")
+    @GetMapping("/download")
     public ResponseEntity<?> downloadFile(@RequestParam String fileName) {
         try {
-
+            Path filePath = Paths.get(fileStorageProperties.getRootPath())
+                    .resolve(fileName)
+                    .normalize();
             //per momentin funksionon vetem per pdf do  e rreg gjate diteve ne vijm
             byte[] fileContent = fileService.downloadFile(fileName);
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_PDF);
 
+            String mimeType = Files.probeContentType(filePath);
+            if (mimeType == null) {
+                mimeType = "application/octet-stream";
+            }
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(mimeType));
             //thuaj faqes qe ta shkarkoje skedarin ne kete rast pdf shkarkoje me emrin qe ka
             //pra i thote qe filen hape po trego dhe nje dialog per ta shkarkuar
+
+            //nese kete .builder attachment e bej inline ateher file dhe do hapet nese suportohet nga browseri dhe do shkarkohet
+            //me attachment vetem shkarkohet
+            //ne kete rast pdf , jpg qe kam bere prove  do hapet se ajo suportohet nga browseri
             headers.setContentDisposition(ContentDisposition
-                    .builder("attachment")
+                            .builder("inline")
+                    //.builder("attachment")
                     .filename(fileName)
                     .build());
 
@@ -99,12 +181,24 @@ public class FileController {
                     .headers(headers)
                     .body(fileContent);
 
-        } catch (RuntimeException e) {
+            //me duhet te shttoja IOExecption sepse files.probeContent mund te jape nje excepotion te tille
+        } catch (RuntimeException | IOException e) {
             ApiResponse<File> response = ResponseUtil.error("Gabim gjate shkarkimit " + e.getMessage(), null);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
         }
     }
 
+    @PostMapping("/move")
+    public ResponseEntity<ApiResponse<File>> moveFile(@RequestParam String burimi,  @RequestParam String destinacioni) {
+        try {
+            File movedFile = fileService.moveFile(burimi, destinacioni);
+            ApiResponse<File> response = ResponseUtil.success("File u leviz me sukses", movedFile, null);
+            return ResponseEntity.status(HttpStatus.OK).body(response);
 
+        } catch (RuntimeException e) {
+            ApiResponse<File> response = ResponseUtil.error("File nuk u leviz dot " + e.getMessage(), null);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
 
 }

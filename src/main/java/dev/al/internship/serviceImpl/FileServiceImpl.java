@@ -5,6 +5,7 @@ import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.service.FileService;
 import jakarta.annotation.PostConstruct;
+import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -77,6 +78,60 @@ public class FileServiceImpl implements FileService {
         }
     }
 
+
+    //kte uploadin e dyte po e marr si path relativ , pra do behet upload brenda direktorise se madhe qe e kemi percak si base dir
+    //por se ku e caktojm vete , idea eshte njesoj me uploadin e pare
+
+    @Override
+    public File uploadFileToPath(MultipartFile multipartFile , String pathiRelativ){
+
+        try {
+            String fileName = multipartFile.getOriginalFilename();
+            if(fileName == null || fileName.isEmpty()) {
+                throw new RuntimeException("File i gabuar") ;
+            }
+
+
+//per te ndaluar kalimin ne direktori te tjera
+            if (pathiRelativ.contains("..") || pathiRelativ.contains(":/") ||
+                    pathiRelativ.contains("\\") || pathiRelativ.startsWith("/")) {
+                throw new RuntimeException("Permabn karak te ndaluara");
+            }
+
+//te marr pathin dhe nqs nuk ekzisto ta krijoj si direktori me pas ti bej resolve sipas emrit te filet qe ti bej copy
+            Path destinationDir = this.baseDir.resolve(pathiRelativ).normalize();
+
+            if (!destinationDir.startsWith(this.baseDir)) {
+                throw new RuntimeException("Pathi eshte jashte direktorise ");
+            }
+
+            if (!Files.exists(destinationDir)) {
+                Files.createDirectories(destinationDir);
+            }
+
+
+            Path targetDir = destinationDir.resolve(fileName);
+            Files.copy(multipartFile.getInputStream(), targetDir, StandardCopyOption.REPLACE_EXISTING);
+
+            File file = new File();
+            file.setFilename(fileName);
+            file.setPath(targetDir.toString());
+            file.setSize(multipartFile.getSize());
+            file.setType(multipartFile.getContentType());
+
+            return fileRepository.save(file);
+
+
+        } catch (IOException e) {
+            throw new RuntimeException("Nuk u be dot upload file .  Error: " + e.getMessage());
+        }
+
+
+
+    }
+
+
+
 //pyetje per endren . ketu download behet nga direktoria e gatshme dhe thjesht e kthej ate qe kexoj
 //idea ne app esht qe ka nje file appi dua ta shkarkoj ate ne nje direktori
     @Override
@@ -90,15 +145,22 @@ public class FileServiceImpl implements FileService {
         }
 
     }
+    //kemi perdorur transactional per aryse se : ne po fshijme ne disk dhe ne databaze , dhe nqs fshirja ne disk throws , ateher
+    //fshirja ne databaze beher roll back , nuk ruhet
 
+    //kte mund ta bej me mire duke perdorur nje deleteByFilename dhe nqs fshihet ne db ateher te provoj ta fshi nga disku
+    //po e lej keshtu
+    @Transactional
     @Override
     public void deleteFile(String fileName) {
         try {
             Path filePath = baseDir.resolve(fileName).normalize();
-            Files.deleteIfExists(filePath);
+            //ta shohim sikur files delete eshte hapi i pare dhe deletebyfilename eshte hapi i dyte nese files.delete
+            //nuk e fshin dot pathin ateher dhe filerepo nuk duhet ta fshije nga databaza i ben rollback
+            Files.delete(filePath);
             fileRepository.deleteByFilename(fileName);
         } catch (IOException e) {
-            throw new RuntimeException("File nuk u fshi dot" + fileName);
+            throw new RuntimeException("File nuk u fshi dot " + baseDir.resolve(fileName).normalize());
         }
     }
 
@@ -108,10 +170,24 @@ public class FileServiceImpl implements FileService {
             //ka nje problem qe kur bej rename nuk me ruhet kontenti dhe ndryshon tipi i file
             //ta bej rename po ta bej me te njejtin tip file
             //do e shikoj pak me vone
+
+            //ne rastet kur ne rename  useri psh nuk do shenoje .docx ose .pdf ose.jpg etj
+            String extension = "";
+            //te marr indeksin e pikes se fundit qe praktikisht me jep . ku percak lloji i filet
+            int dotIndex = oldName.lastIndexOf('.');
+
+            if (dotIndex > 0) {
+                extension = oldName.substring(dotIndex);
+            }
+
+            //nqs emri i ri nuk e permban kte .pdf ose .word , shtoja
+            if (!newName.endsWith(extension)) {
+                newName += extension;
+            }
+
             Path oldPath = baseDir.resolve(oldName).normalize();
             Path newPath = baseDir.resolve(newName).normalize();
 
-            //move metode e gatshme
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
 
             File file = fileRepository.findByFilename(oldName)
@@ -142,6 +218,7 @@ public class FileServiceImpl implements FileService {
 
             File file = fileRepository.findByFilename(burimi)
                     .orElseThrow(() -> new RuntimeException("File nuk u gjet "));
+
             file.setPath(pathiDestinacion.toString());
 
             return fileRepository.save(file);

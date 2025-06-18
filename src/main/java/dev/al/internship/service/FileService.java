@@ -19,6 +19,8 @@ public interface FileService {
 
     File uploadFile(MultipartFile file);
 
+    File uploadFileToPath(MultipartFile file , String pathiRelativ) ;
+
     //kthen nje array bytesh
     byte[] downloadFile(String fileName);
 
