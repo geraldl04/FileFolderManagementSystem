@@ -1,4 +1,95 @@
 package dev.al.internship.controller;
 
+import dev.al.internship.entity.ApiResponse;
+import dev.al.internship.entity.Folder;
+import dev.al.internship.entity.ResponseUtil;
+import dev.al.internship.service.FolderService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/folder")
 public class FolderController {
+
+
+    @Autowired
+    private FolderService folderService;
+
+
+    //e njejta menyre kthimi si te file pak a shume copy paste
+
+    @PostMapping("/create")
+    public ResponseEntity<ApiResponse<Folder>> createFolder(@RequestParam String path) {
+        if (path == null || path.trim().isEmpty()) {
+            ApiResponse<Folder> response = ResponseUtil.error("Path jo bosh " , null);
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+
+        try {
+            Folder folder = folderService.createFolder(path);
+            ApiResponse<Folder> response = ResponseUtil.success("Folder u krijua me sukses", folder, null);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (RuntimeException e) {
+            ApiResponse<Folder> response = ResponseUtil.error("FOlderi nuk u krijua  " + e.getMessage(), null);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+
+    @PutMapping("/rename")
+    public ResponseEntity<ApiResponse<Folder>> renameFolder(
+            @RequestParam String currentPath,
+            @RequestParam String newName) {
+
+        if (currentPath == null || currentPath.trim().isEmpty() ||
+                newName == null || newName.trim().isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ResponseUtil.error("Pathet jo bosh", null));
+        }
+
+        try {
+            Folder folder = folderService.renameFolder(currentPath, newName);
+            return ResponseEntity.ok(ResponseUtil.success("Folder u be rename ", folder, null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtil.error("Gabim gajte rename  " + e.getMessage(), null));
+        }
+    }
+
+    @DeleteMapping("/delete")
+    public ResponseEntity<ApiResponse<Void>> deleteFolder(@RequestParam String path) {
+        if (path == null || path.trim().isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ResponseUtil.error("Path jo bosh ", null));
+        }
+
+        try {
+            folderService.deleteFolder(path);
+            return ResponseEntity.ok(ResponseUtil.success("Folder u fshi me sukses", null, null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtil.error("error gjate fshirjes  " + e.getMessage(), null));
+        }
+    }
+
+    @PutMapping("/move")
+    public ResponseEntity<ApiResponse<Folder>> moveFolder(
+            @RequestParam String currentPath,
+            @RequestParam String destinationPath) {
+
+        if (currentPath == null || currentPath.trim().isEmpty() ||
+                destinationPath == null || destinationPath.trim().isEmpty()) {
+            return ResponseEntity.badRequest()
+                    .body(ResponseUtil.error("pathet jo bosh ", null));
+        }
+
+        try {
+            Folder folder = folderService.moveFolder(currentPath, destinationPath);
+            return ResponseEntity.ok(ResponseUtil.success("Folder u leviz me sukses", folder, null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtil.error("Folder nuk u leviz dot " + e.getMessage(), null));
+        }
+    }
 }

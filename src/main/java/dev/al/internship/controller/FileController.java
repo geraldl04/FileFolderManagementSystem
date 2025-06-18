@@ -122,7 +122,7 @@ public class FileController {
     }
 
 
-    @PostMapping("/rename")
+    @PutMapping("/rename")
 
     //tek rename file emri vjeter dhe emri i ri duhet te permbajn dhe .typeOfDoc ne vleredhenie psh .pdf . word
     //po e rregullojte service qe vetem emri i vjeter te jepet tamam , emri i ri mund te jepet dhe pa percaktim tipi dokumenti
@@ -188,7 +188,7 @@ public class FileController {
         }
     }
 
-    @PostMapping("/move")
+    @PutMapping("/move")
     public ResponseEntity<ApiResponse<File>> moveFile(@RequestParam String burimi,  @RequestParam String destinacioni) {
         try {
             File movedFile = fileService.moveFile(burimi, destinacioni);
