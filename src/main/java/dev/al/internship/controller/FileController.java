@@ -6,6 +6,11 @@ import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.service.FileService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.media.SchemaProperty;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
@@ -77,8 +82,10 @@ public class FileController {
 
     }
 
-    @PostMapping("/upload")
-    public ResponseEntity<ApiResponse<File>> uploadFile(@RequestParam("file") MultipartFile file) {
+
+    @Operation(summary = "Ben upload nje file ne direktorine baze ")
+    @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<File>> uploadFile(@RequestParam MultipartFile file) {
         try {
             if (file != null && !file.isEmpty()) {
                 File fileIUploduar = fileService.uploadFile(file);
