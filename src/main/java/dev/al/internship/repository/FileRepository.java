@@ -4,6 +4,7 @@ import dev.al.internship.entity.File;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+
 import java.util.Optional;
 
 @Repository
@@ -16,4 +17,11 @@ public interface FileRepository extends JpaRepository<File, Long> {
     //e njejte me DELETE FROM file WHERE name = ?
     void deleteByFilename(String name);
 
+    Optional<File> findByPath(String path);
+
+    File deleteByPath(String string);
+
+    Optional<File> findById(Long id);
+
+    void deleteById(Long id);
 }

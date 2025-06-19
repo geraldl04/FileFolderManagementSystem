@@ -5,8 +5,10 @@ import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.ResponseUtil;
+import dev.al.internship.repository.FileRepository;
 import dev.al.internship.service.FileService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.SchemaProperty;
@@ -36,12 +38,15 @@ public class FileController {
 
     @Autowired
     private final FileStorageProperties fileStorageProperties;
+    @Autowired
+    private FileRepository fileRepository;
 
     //response entity eshte nje klase qe perfaqson te gjithe http response  , status code , header , body
     //pra perdoret per konfigurimin e http response , eshte generic type
     //nese duam ta perdorim ne endpoint duhet ta kthejme ate
 
     @PostMapping("/save")
+    @Operation(summary = " Ruan nje file ne databaz jep body nje file  ")
     public ResponseEntity<ApiResponse<File>> ruajFile(@RequestBody File file) {
         if (file.getFilename() != null) {
             File fileIRuajtur = fileService.saveFile(file);
@@ -55,11 +60,14 @@ public class FileController {
         }
     }
 
+    @Operation(summary = " Fshin nje file duke dhene id e file-t  ")
     @PostMapping("/delete")
-    public ResponseEntity<ApiResponse<String>> deleteFile(@RequestBody File file) {
-        if(file.getFilename() != null && file !=null ) {
+    public ResponseEntity<ApiResponse<String>> deleteFile(@RequestParam Long id) {
+        if(id !=null ) {
             try {
-                fileService.deleteFile(file.getFilename());
+                File file = fileRepository.getById(id);
+
+                fileService.deleteFile(id);
 
                 ApiResponse<String> response = ResponseUtil.success(
                         "File u fshi me sukses",
@@ -102,10 +110,16 @@ public class FileController {
         }
     }
 
-    @PostMapping("/uploadToPath")
+
+    @PostMapping(value = "/uploadToPath", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Ngarko file ne nje path te caktuar")
     public ResponseEntity<ApiResponse<File>> uploadToPath(
+            @Parameter(description = "File per te ngarkuar", required = true)
             @RequestParam("file") MultipartFile file,
-            @RequestParam("path") String relativePath) {
+
+            @Parameter(description = "Path relativ ku do ruhet file", required = true)
+            @RequestParam("path") String relativePath
+    ) {
 
 
         Map<String, Object> metadata = new HashMap<>();
@@ -128,18 +142,18 @@ public class FileController {
         }
     }
 
-
+    @Operation(summary = "Merr id e filet dhe emrin e ri te filet per ndryshim ")
     @PutMapping("/rename")
 
     //tek rename file emri vjeter dhe emri i ri duhet te permbajn dhe .typeOfDoc ne vleredhenie psh .pdf . word
     //po e rregullojte service qe vetem emri i vjeter te jepet tamam , emri i ri mund te jepet dhe pa percaktim tipi dokumenti
-    public ResponseEntity<ApiResponse<File>> renameFile( @RequestParam String emriVjeter,
+    public ResponseEntity<ApiResponse<File>> renameFile( @RequestParam Long id ,
                                                          @RequestParam String emriIRi) {
 
         try {
 
-            if (emriVjeter != null && !emriVjeter.isEmpty() && emriIRi != null && !emriIRi.isEmpty()) {
-                File filePasRename = fileService.renameFile(emriVjeter, emriIRi);
+            if (id != null  && emriIRi != null && !emriIRi.isEmpty()) {
+                File filePasRename = fileService.renameFile(id, emriIRi);
                 ApiResponse<File> response = ResponseUtil.success("Emri file u ndryshua", filePasRename, null);
                 return ResponseEntity.status(HttpStatus.CREATED).body(response);
             }else {
@@ -153,15 +167,32 @@ public class FileController {
         }
 
     }
+//by default swaggeri nuk e di qe po kthej binary conent , duhet t ja specitikoj
 
-    @GetMapping("/download")
-    public ResponseEntity<?> downloadFile(@RequestParam String fileName) {
+
+    @Operation(summary = "Shkarko file nga Id ")
+    @ApiResponses(value = {
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(
+                    responseCode = "200",
+                    description = "File u shkarkua me sukses",
+                    content = @Content(
+                            mediaType = "application/octet-stream",
+                            schema = @Schema(type = "string", format = "binary")
+                    )
+            ),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "File nnuk u gjet")
+    })
+    @GetMapping(value = "/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<?> downloadFile(@RequestParam Long id) {
         try {
-            Path filePath = Paths.get(fileStorageProperties.getRootPath())
-                    .resolve(fileName)
-                    .normalize();
+            File file = fileRepository.findById(id)
+                    .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
+
+            Path filePath = Paths.get(file.getPath()).normalize();
+            String fileName = filePath.getFileName().toString();
+
             //per momentin funksionon vetem per pdf do  e rreg gjate diteve ne vijm
-            byte[] fileContent = fileService.downloadFile(fileName);
+            byte[] fileContent = fileService.downloadFile(id);
 
 
             String mimeType = Files.probeContentType(filePath);
@@ -178,8 +209,8 @@ public class FileController {
             //me attachment vetem shkarkohet
             //ne kete rast pdf , jpg qe kam bere prove  do hapet se ajo suportohet nga browseri
             headers.setContentDisposition(ContentDisposition
-                            .builder("inline")
-                    //.builder("attachment")
+                            .builder("attachment")
+                    //.builder("inline")
                     .filename(fileName)
                     .build());
 
@@ -195,10 +226,11 @@ public class FileController {
         }
     }
 
+    @Operation(summary = " Jep id e filet dhe destinacionin ku do ti besh move  ")
     @PutMapping("/move")
-    public ResponseEntity<ApiResponse<File>> moveFile(@RequestParam String burimi,  @RequestParam String destinacioni) {
+    public ResponseEntity<ApiResponse<File>> moveFile(@RequestParam Long id ,  @RequestParam String destinacioni) {
         try {
-            File movedFile = fileService.moveFile(burimi, destinacioni);
+            File movedFile = fileService.moveFile(id, destinacioni);
             ApiResponse<File> response = ResponseUtil.success("File u leviz me sukses", movedFile, null);
             return ResponseEntity.status(HttpStatus.OK).body(response);
 

@@ -4,6 +4,7 @@ import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.Folder;
 import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.service.FolderService;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,7 @@ public class FolderController {
 
     //e njejta menyre kthimi si te file pak a shume copy paste
 
+    @Operation(summary = "Jep nje path (ose vetem emrin e folderit) dhe do krijohet brenda direktorise baze ")
     @PostMapping("/create")
     public ResponseEntity<ApiResponse<Folder>> createFolder(@RequestParam String path) {
         if (path == null || path.trim().isEmpty()) {
@@ -37,6 +39,7 @@ public class FolderController {
         }
     }
 
+    @Operation(summary = "Jep pathin e  folderit qe do besh rename dhe emrin e ri  ")
     @PutMapping("/rename")
     public ResponseEntity<ApiResponse<Folder>> renameFolder(
             @RequestParam String currentPath,
@@ -57,6 +60,7 @@ public class FolderController {
         }
     }
 
+    @Operation(summary = "Jep pathin e  folderit qe do fshish  ")
     @DeleteMapping("/delete")
     public ResponseEntity<ApiResponse<Void>> deleteFolder(@RequestParam String path) {
         if (path == null || path.trim().isEmpty()) {
@@ -73,6 +77,7 @@ public class FolderController {
         }
     }
 
+    @Operation(summary = "Jep 2 pathe , pathin e folderit qe do besh move , dhe destinacionin i cili nqs nuk ekzisto do krijohet ")
     @PutMapping("/move")
     public ResponseEntity<ApiResponse<Folder>> moveFolder(
             @RequestParam String currentPath,

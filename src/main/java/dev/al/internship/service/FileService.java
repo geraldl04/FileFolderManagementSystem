@@ -7,9 +7,9 @@ public interface FileService {
 
     File saveFile(File file);
 
-    File renameFile(String emriVjeter, String emriIRi);
+    File renameFile(Long id , String emriIRi);
 
-    void deleteFile(String fileName);
+   void deleteFile(Long id ) ;
 
 
     //perdoret interface MultiPartFile , nje arsye eshte qe duke qene se ne shumicen e rasteve te dhenat
@@ -22,8 +22,9 @@ public interface FileService {
     File uploadFileToPath(MultipartFile file , String pathiRelativ) ;
 
     //kthen nje array bytesh
-    byte[] downloadFile(String fileName);
+    byte[] downloadFile(Long id);
 
-    File moveFile(String burimi, String destinacioni) ;
+    File moveFile(Long id , String destinacioni) ;
+
 
 }

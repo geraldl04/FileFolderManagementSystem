@@ -135,13 +135,21 @@ public class FileServiceImpl implements FileService {
 //pyetje per endren . ketu download behet nga direktoria e gatshme dhe thjesht e kthej ate qe kexoj
 //idea ne app esht qe ka nje file appi dua ta shkarkoj ate ne nje direktori
     @Override
-    public byte[] downloadFile(String fileName) {
+    public byte[] downloadFile(Long id ) {
+
+        File file = fileRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
+
+        Path filePath = Paths.get(file.getPath()).normalize();
+
+        if (!Files.exists(filePath)) {
+            throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
+        }
 //.normalize perdoret nqs ka .. . per te treguar direktorine dhe prindin e saj , normalize i eliminon ato
         try {
-            Path pathFile = this.baseDir.resolve(fileName).normalize();
-            return Files.readAllBytes(pathFile) ; //kthen nje arraye bytesh lexuar nga file
-        }catch (IOException e) {
-            throw new RuntimeException(" FIle ose nuk u gjet ose nuk u lexua dot " );
+            return Files.readAllBytes(filePath);
+        } catch (IOException e) {
+            throw new RuntimeException("Gabim gjate leximit te file: " + e.getMessage());
         }
 
     }
@@ -152,80 +160,90 @@ public class FileServiceImpl implements FileService {
     //po e lej keshtu
     @Transactional
     @Override
-    public void deleteFile(String fileName) {
-        try {
-            Path filePath = baseDir.resolve(fileName).normalize();
+    public void deleteFile(Long id ) {
+
+            File file = fileRepository.findById(id)
+                    .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + id));
+
+            Path filePath = Paths.get(file.getPath()).normalize();
+
+            if (!Files.exists(filePath)) {
+                throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
+            }
             //ta shohim sikur files delete eshte hapi i pare dhe deletebyfilename eshte hapi i dyte nese files.delete
             //nuk e fshin dot pathin ateher dhe filerepo nuk duhet ta fshije nga databaza i ben rollback
-            Files.delete(filePath);
-            fileRepository.deleteByFilename(fileName);
-        } catch (IOException e) {
-            throw new RuntimeException("File nuk u fshi dot " + baseDir.resolve(fileName).normalize());
+            try {
+                Files.delete(filePath);
+                fileRepository.deleteById(id);
+            } catch (IOException e) {
+                throw new RuntimeException("File nuk u fshi dot nga disku: " + filePath);
+            }
         }
-    }
 
     @Override
-    public File renameFile(String oldName, String newName) {
+    public File renameFile(Long id, String newName) {
         try {
-            //ka nje problem qe kur bej rename nuk me ruhet kontenti dhe ndryshon tipi i file
-            //ta bej rename po ta bej me te njejtin tip file
-            //do e shikoj pak me vone
+            //marr filen
+            File file = fileRepository.findById(id)
+                    .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
-            //ne rastet kur ne rename  useri psh nuk do shenoje .docx ose .pdf ose.jpg etj
+
+            Path oldPath = Paths.get(file.getPath()).normalize();
+            String oldFileName = oldPath.getFileName().toString();
+
+            //duke qene se kur bej rename vetem id dhe newName nuk me ruhet tipi i dokumentit i cili percak ne pjese
+            //e fundit te filename , pra ajo qe vjen pas pikes se fundit
             String extension = "";
-            //te marr indeksin e pikes se fundit qe praktikisht me jep . ku percak lloji i filet
-            int dotIndex = oldName.lastIndexOf('.');
-
+            int dotIndex = oldFileName.lastIndexOf('.');
             if (dotIndex > 0) {
-                extension = oldName.substring(dotIndex);
+                extension = oldFileName.substring(dotIndex);
             }
 
-            //nqs emri i ri nuk e permban kte .pdf ose .word , shtoja
             if (!newName.endsWith(extension)) {
                 newName += extension;
             }
 
-            Path oldPath = baseDir.resolve(oldName).normalize();
-            Path newPath = baseDir.resolve(newName).normalize();
+
+            Path newPath = oldPath.getParent().resolve(newName).normalize();
 
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
 
-            File file = fileRepository.findByFilename(oldName)
-                    .orElseThrow(() -> new RuntimeException("File nuk u gjet "));
+
             file.setFilename(newName);
             file.setPath(newPath.toString());
 
             return fileRepository.save(file);
+
         } catch (IOException e) {
-            throw new RuntimeException("Nuk u ndryshua dot emri  ");
+            throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage());
         }
     }
 
     @Override
-    public File moveFile(String burimi, String destinacioni) {
+    public File moveFile(Long id , String destinacioni) {
+        File file = fileRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
+
+        Path oldPath = Paths.get(file.getPath()).normalize();
+        Path destDir = Paths.get(destinacioni).normalize();
+
         try {
-            Path pathiBurim = baseDir.resolve(burimi).normalize();
 
-            //do ktheje pathin duke marre si baze destinacionin po pa ndryshuar fundin pra emrin e filet
-            Path pathiDestinacion = Paths.get(destinacioni).resolve(pathiBurim.getFileName());
-
-            //krijo destiacionin nqs nuk ekzisto
-            if(!Files.exists(pathiDestinacion)) {
-                Files.createDirectories(pathiDestinacion.getParent());
+            if (!Files.exists(destDir)) {
+                Files.createDirectories(destDir);
             }
 
-            Files.move(pathiBurim, pathiDestinacion, StandardCopyOption.REPLACE_EXISTING);
+            Path newPath = destDir.resolve(oldPath.getFileName());
 
-            File file = fileRepository.findByFilename(burimi)
-                    .orElseThrow(() -> new RuntimeException("File nuk u gjet "));
+            Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
 
-            file.setPath(pathiDestinacion.toString());
 
+            file.setPath(newPath.toString());
             return fileRepository.save(file);
+
         } catch (IOException e) {
-            throw new RuntimeException("File nuk u leviz dot  " );
+            throw new RuntimeException("File nuk u leviz dot: " + e.getMessage());
         }
 
-    }
-
+}
 }
