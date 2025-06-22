@@ -137,6 +137,7 @@ public class FileServiceImpl implements FileService {
     @Override
     public byte[] downloadFile(Long id ) {
 
+        //te marr filen dhe pathin ne baze te id
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
@@ -170,8 +171,8 @@ public class FileServiceImpl implements FileService {
             if (!Files.exists(filePath)) {
                 throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
             }
-            //ta shohim sikur files delete eshte hapi i pare dhe deletebyfilename eshte hapi i dyte nese files.delete
-            //nuk e fshin dot pathin ateher dhe filerepo nuk duhet ta fshije nga databaza i ben rollback
+            //ta shohim sikur files delete eshte hapi i pare dhe deletebyid eshte hapi i dyte nese files.delete
+            //nuk e fshin dot pathin ateher dhe filerepository nuk duhet ta fshije nga databaza i ben rollback per shkak te transactional
             try {
                 Files.delete(filePath);
                 fileRepository.deleteById(id);
@@ -191,7 +192,8 @@ public class FileServiceImpl implements FileService {
             Path oldPath = Paths.get(file.getPath()).normalize();
             String oldFileName = oldPath.getFileName().toString();
 
-            //duke qene se kur bej rename vetem id dhe newName nuk me ruhet tipi i dokumentit i cili percak ne pjese
+            //duke qene se kur bej rename vetem me id dhe newName , dhe ne id ose newname nuk
+            // nuk percaktohet tipi i dokumentit psh .pdf  , e marr manualisht duke ditur qe filetype  percaktohet ne pjesen
             //e fundit te filename , pra ajo qe vjen pas pikes se fundit
             String extension = "";
             int dotIndex = oldFileName.lastIndexOf('.');
@@ -221,6 +223,8 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public File moveFile(Long id , String destinacioni) {
+
+        //e njejte te gjej filen dhe pathin ne baze te id
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
