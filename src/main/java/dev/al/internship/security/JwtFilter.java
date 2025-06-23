@@ -26,6 +26,9 @@ public class JwtFilter extends OncePerRequestFilter {
         this.jwtUtil = jwtUtil;
     }
 
+    //detyra e filterit qe shef cdo kerkese dhe shijkon nese personi ka nje token valid apo jo
+    //pra do thirret per nje kerkese dhe shikohet nese tokeni i kaluar eshte ne rregull , nese ky token i perket nje emaili
+    //por useri me ket email jo i auten , merre userin nga databaza dhe autentikoje
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -34,7 +37,7 @@ public class JwtFilter extends OncePerRequestFilter {
         //nga client side ajo cfaer e di qe do marr kur do bej kerkesen do jete : Bearer + tokenin e gjeneruar
 
         String path = request.getServletPath();
-        // Skip JWT validation for login and register endpoints
+
         if (path.startsWith("/api/auth/")) {
             filterChain.doFilter(request, response);
             return;
@@ -49,7 +52,7 @@ public class JwtFilter extends OncePerRequestFilter {
             email = jwtUtil.getEmailFromToken(jwt);
 
         }
-//nqs useri null ose nuk eshte i autentikuar
+//nqs kemi nje email  nuk eshte i autentikuar , i loguar
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
             UserDetails userDetails = this.userDetailsService.loadUserByUsername(email);
@@ -58,6 +61,7 @@ public class JwtFilter extends OncePerRequestFilter {
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                         userDetails, null, userDetails.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                //i thote spring qe ky user eshte tashme i loguar per kete kerkese
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         }

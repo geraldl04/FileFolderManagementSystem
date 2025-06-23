@@ -15,16 +15,24 @@ import java.util.Date;
 @Component
 public class JwtUtil {
 
+    //gjeneron nje random sekrt key ne baze te alg h2512 , jo suitable per productions epse ndryshon cdo here qe behet restart appi
+    //te perdor nje constant string key , por po e le keshtu
     private final SecretKey jwtSecretKey = Keys.secretKeyFor(SignatureAlgorithm.HS512);
 
     private final long jwtExpirationMs = 24 * 60 * 60 * 1000; // 24 hours
 
+    //jwt eshte nje string qe represents nje set of claims si nje object Json , ku claim eshte nje cope informacioni  qe i asenjohet nje subjekti
+    //nje claim eshte i llojit te ciftit name/value
+
+//krijon nje token me subject emailin e userit pra te identifikohet qe ky token i perket keti useri , ndersa signWith i thote
+    //"paketoje kete token me nje paketim sekret , qe askysh te mos mund ta "beje fallco"
     public String generateToken(String emaili) {
         return Jwts.builder()
                 .setSubject(emaili)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(SignatureAlgorithm.HS512, jwtSecretKey)
+                .signWith(jwtSecretKey)
+                //lidhi te gjitha ne nje string
                 .compact();
     }
 
@@ -32,8 +40,12 @@ public class JwtUtil {
 
     public String getEmailFromToken(String token) {
         return Jwts.parserBuilder()
+
+                //po te jap celesin qe mund ti beje unlock keti tokeni
                 .setSigningKey(jwtSecretKey)
                 .build()
+
+                //hep tokenin dhe lexo claims brenda tij
                 .parseClaimsJws(token)
                 .getBody()
                 .getSubject();
@@ -42,6 +54,7 @@ public class JwtUtil {
 
     public boolean validateJwtToken(String token) {
         try {
+            //provo te lexosh tokenin duker perdorur secret key nese jep nje exception shfaqe
             Jwts.parserBuilder().setSigningKey(jwtSecretKey).build().parseClaimsJws(token);
             return true;
         } catch (JwtException | IllegalArgumentException e) {

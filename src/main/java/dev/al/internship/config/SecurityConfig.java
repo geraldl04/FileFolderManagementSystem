@@ -74,6 +74,10 @@ public class SecurityConfig {
     //verifikon kredencialet e userit gjate loginit , x
     //pa kete me jepte runtime exceptions epse behej nje thirrje rekursive e Authentiaction manager
     //jane disa autentication providers nje nga ato qe ka lidhje me databazen este DaoAuthProvider
+
+
+    //kur kerkesa dergohet , objekti i autentikimit shkon ne server dhe dicka qe quhet authentication manager , thrret aut provider
+    //by default auth manager handles these
     @Bean
     public DaoAuthenticationProvider daoAuthenticationProvider() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
