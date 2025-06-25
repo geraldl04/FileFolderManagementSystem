@@ -15,6 +15,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Comparator;
+import java.util.Optional;
+import java.util.stream.Stream;
 
 @Service
 public class FileServiceImpl implements FileService {
@@ -32,13 +35,24 @@ public class FileServiceImpl implements FileService {
     //duhet te ktheje void , pa parametra
     @PostConstruct
     public void init() {
-                this.baseDir = Paths.get(fileStorageProperties.getRootPath()).toAbsolutePath().normalize();
+        this.baseDir = Paths.get(fileStorageProperties.getRootPath()).toAbsolutePath().normalize();
         try {
             Files.createDirectories(baseDir);
         } catch (IOException e) {
             throw new RuntimeException("Nuk u krijua dot direktoria", e);
         }
+
+//        Path backupDir = this.baseDir.resolve("backups");
+//        try {
+//            Files.createDirectories(backupDir);
+//        } catch (IOException e) {
+//            throw new RuntimeException("Nuk u krijua dot direktoria Backup ", e);
+//        }
     }
+
+    //ideja eshte qe per backupp te ruaj ne nje direktori brenda basedir per momentin qe te mbaj te dhenat e
+    //fileve para ndryshimit
+
 
     @Override
     public File saveFile(File file) {
@@ -48,24 +62,25 @@ public class FileServiceImpl implements FileService {
 
     @Override
     public File uploadFile(MultipartFile multipartFile) {
-    //te provoj te marr filename duke perdorur met e gatshme te multipartfile interface
+        //te provoj te marr filename duke perdorur met e gatshme te multipartfile interface
         try {
             String fileName = multipartFile.getOriginalFilename();
-            if(fileName == null || fileName.isEmpty()) {
-                throw new RuntimeException("File i gabuar") ;
+            if (fileName == null || fileName.isEmpty()) {
+                throw new RuntimeException("File i gabuar");
             }
 
-    //resolve kthen pathin qe ka qene der ne ato momente duke i shtuar percaktimi
-    //nga resolve qe ne kete rast filename pra C/user/user/desktop/files + /emriFiletQeBehetUpload
+            //resolve kthen pathin qe ka qene der ne ato momente duke i shtuar percaktimi
+            //nga resolve qe ne kete rast filename pra C/user/user/desktop/files + /emriFiletQeBehetUpload
 
             Path targetDirectory = this.baseDir.resolve(fileName); //pathi ku do ruhet file ne disk
 
-    //kopjo kontentin e file qe do behet upload ne target Directory , nqs ekzisto nje file me te njejtin emer
+            //kopjo kontentin e file qe do behet upload ne target Directory , nqs ekzisto nje file me te njejtin emer
             //beji overwrite
             Files.copy(multipartFile.getInputStream(), targetDirectory, StandardCopyOption.REPLACE_EXISTING);
 
+            // backupFile(targetDirectory);
 
-    //kte file ta ruaj dhe ne databaz pervecse ne disk
+            //kte file ta ruaj dhe ne databaz pervecse ne disk
             File file = new File();
             file.setFilename(fileName);
             file.setPath(targetDirectory.toString());
@@ -83,12 +98,12 @@ public class FileServiceImpl implements FileService {
     //por se ku e caktojm vete , idea eshte njesoj me uploadin e pare
 
     @Override
-    public File uploadFileToPath(MultipartFile multipartFile , String pathiRelativ){
+    public File uploadFileToPath(MultipartFile multipartFile, String pathiRelativ) {
 
         try {
             String fileName = multipartFile.getOriginalFilename();
-            if(fileName == null || fileName.isEmpty()) {
-                throw new RuntimeException("File i gabuar") ;
+            if (fileName == null || fileName.isEmpty()) {
+                throw new RuntimeException("File i gabuar");
             }
 
 
@@ -127,15 +142,13 @@ public class FileServiceImpl implements FileService {
         }
 
 
-
     }
 
 
-
-//pyetje per endren . ketu download behet nga direktoria e gatshme dhe thjesht e kthej ate qe kexoj
+    //pyetje per endren . ketu download behet nga direktoria e gatshme dhe thjesht e kthej ate qe kexoj
 //idea ne app esht qe ka nje file appi dua ta shkarkoj ate ne nje direktori
     @Override
-    public byte[] downloadFile(Long id ) {
+    public byte[] downloadFile(Long id) {
 
         //te marr filen dhe pathin ne baze te id
         File file = fileRepository.findById(id)
@@ -161,25 +174,26 @@ public class FileServiceImpl implements FileService {
     //po e lej keshtu
     @Transactional
     @Override
-    public void deleteFile(Long id ) {
+    public void deleteFile(Long id) {
 
-            File file = fileRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + id));
+        File file = fileRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + id));
 
-            Path filePath = Paths.get(file.getPath()).normalize();
+        Path filePath = Paths.get(file.getPath()).normalize();
 
-            if (!Files.exists(filePath)) {
-                throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
-            }
-            //ta shohim sikur files delete eshte hapi i pare dhe deletebyid eshte hapi i dyte nese files.delete
-            //nuk e fshin dot pathin ateher dhe filerepository nuk duhet ta fshije nga databaza i ben rollback per shkak te transactional
-            try {
-                Files.delete(filePath);
-                fileRepository.deleteById(id);
-            } catch (IOException e) {
-                throw new RuntimeException("File nuk u fshi dot nga disku: " + filePath);
-            }
+        if (!Files.exists(filePath)) {
+            throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
         }
+        //ta shohim sikur files delete eshte hapi i pare dhe deletebyid eshte hapi i dyte nese files.delete
+        //nuk e fshin dot pathin ateher dhe filerepository nuk duhet ta fshije nga databaza i ben rollback per shkak te transactional
+        try {
+
+            Files.delete(filePath);
+            fileRepository.deleteById(id);
+        } catch (IOException e) {
+            throw new RuntimeException("File nuk u fshi dot nga disku: " + filePath);
+        }
+    }
 
     @Override
     public File renameFile(Long id, String newName) {
@@ -222,14 +236,16 @@ public class FileServiceImpl implements FileService {
     }
 
     @Override
-    public File moveFile(Long id , String destinacioni) {
+    public File moveFile(Long id, String destinacioni) {
 
         //e njejte te gjej filen dhe pathin ne baze te id
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
         Path oldPath = Paths.get(file.getPath()).normalize();
-        Path destDir = Paths.get(destinacioni).normalize();
+        Path destDir = this.baseDir.resolve(destinacioni).normalize();
+
+
 
         try {
 
@@ -249,5 +265,38 @@ public class FileServiceImpl implements FileService {
             throw new RuntimeException("File nuk u leviz dot: " + e.getMessage());
         }
 
-}
+    }
+
+//    @Override
+//    public File restoreFileFromBackup(Long fileId) {
+//
+//        File file = fileRepository.findById(fileId)
+//                .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + fileId));
+//
+//        Path filePath = Paths.get(file.getPath()).normalize();
+//        String fileName = filePath.getFileName().toString();
+//
+//        Path backupFilePath = this.baseDir.resolve("backups").resolve(file.getFilename());
+//
+//        if(!Files.exists(backupFilePath)) {
+//            throw new RuntimeException("Backup file nuk u gjet me ID: " + fileId);
+//        }
+//        try (Stream<Path> backupFiles = Files.list(backupFilePath)) {
+//            Optional<Path> latestBackup = backupFiles
+//                    .filter(p -> p.getFileName().toString().endsWith(".bak"))
+//                    .max(Comparator.comparing(p -> p.toFile().lastModified()));
+//
+//            if (latestBackup.isEmpty()) {
+//                throw new RuntimeException("Nuk u gjet asnjë backup për file: " + file.getFilename());
+//            }
+//
+//            Files.copy(latestBackup.get(), filePath, StandardCopyOption.REPLACE_EXISTING);
+//
+//            return file;
+//        } catch (IOException e) {
+//            throw new RuntimeException("Gabim gjatë restaurimit nga backup: " + e.getMessage());
+//        }
+//    }
+
+
 }

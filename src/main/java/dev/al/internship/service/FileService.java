@@ -24,6 +24,8 @@ public interface FileService {
     //kthen nje array bytesh
     byte[] downloadFile(Long id);
 
+    //File restoreFileFromBackup(Long id );
+
     File moveFile(Long id , String destinacioni) ;
 
 

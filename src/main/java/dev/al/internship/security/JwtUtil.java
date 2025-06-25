@@ -17,7 +17,8 @@ public class JwtUtil {
 
     //gjeneron nje random sekrt key ne baze te alg h2512 , jo suitable per productions epse ndryshon cdo here qe behet restart appi
     //te perdor nje constant string key , por po e le keshtu
-    private final SecretKey jwtSecretKey = Keys.secretKeyFor(SignatureAlgorithm.HS512);
+   // private final SecretKey jwtSecretKey = Keys.secretKeyFor(SignatureAlgorithm.HS512);
+    private final String jwtSecretKey = "NjeStringShumeEGjateQEtEperdoretSinjeSecretKEYY" ;
 
     private final long jwtExpirationMs = 24 * 60 * 60 * 1000; // 24 hours
 
@@ -31,7 +32,7 @@ public class JwtUtil {
                 .setSubject(emaili)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-                .signWith(jwtSecretKey)
+                .signWith(SignatureAlgorithm.HS256, jwtSecretKey)
                 //lidhi te gjitha ne nje string
                 .compact();
     }
