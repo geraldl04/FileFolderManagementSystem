@@ -17,5 +17,4 @@ public class ApiResponse<T> {
         this.metadata = metadata;
     }
 
-
 }

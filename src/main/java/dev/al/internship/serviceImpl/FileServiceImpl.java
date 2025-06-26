@@ -1,11 +1,19 @@
 package dev.al.internship.serviceImpl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileStorageProperties;
+import dev.al.internship.entity.FileVersion;
 import dev.al.internship.repository.FileRepository;
+import dev.al.internship.repository.FileVersionRepository;
+import dev.al.internship.security.SecurityUtil;
+import dev.al.internship.service.AuditLogService;
 import dev.al.internship.service.FileService;
+import dev.al.internship.service.FileVersionService;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,20 +23,24 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.Comparator;
-import java.util.Optional;
-import java.util.stream.Stream;
+import java.util.Map;
+
 
 @Service
+@RequiredArgsConstructor //gjeneron per fushat finale
 public class FileServiceImpl implements FileService {
 
-    @Autowired
-    private FileRepository fileRepository;
+    private final FileRepository fileRepository;
+    private final FileStorageProperties fileStorageProperties;
+    private final AuditLogService auditLogService;
 
-    @Autowired
-    private FileStorageProperties fileStorageProperties;
+    private final FileVersionRepository fileVersionRepository;
 
     private Path baseDir;
+
+    //ne formatet json perdoret ObjectMapper per te serializuar responses , dhe deserialize requests
+    @Autowired
+    private ObjectMapper objectMapper;
 
     //perdoret per ti bere mark nje metode dhe i thot spring qe ekzekutoje kete metod pasi ke bere dependency
     //injection por para se klasa te perdoret si service , mund te perdoret vetem nje metode e tille per klase
@@ -42,12 +54,7 @@ public class FileServiceImpl implements FileService {
             throw new RuntimeException("Nuk u krijua dot direktoria", e);
         }
 
-//        Path backupDir = this.baseDir.resolve("backups");
-//        try {
-//            Files.createDirectories(backupDir);
-//        } catch (IOException e) {
-//            throw new RuntimeException("Nuk u krijua dot direktoria Backup ", e);
-//        }
+
     }
 
     //ideja eshte qe per backupp te ruaj ne nje direktori brenda basedir per momentin qe te mbaj te dhenat e
@@ -78,6 +85,8 @@ public class FileServiceImpl implements FileService {
             //beji overwrite
             Files.copy(multipartFile.getInputStream(), targetDirectory, StandardCopyOption.REPLACE_EXISTING);
 
+            auditLogService.logAudit("Upload ne direktorine baze " , Map.of("Filename" , multipartFile.getOriginalFilename() ,
+                    "Kontwnti i file : " , multipartFile.getContentType() , "Size i file" , multipartFile.getSize())) ;
             // backupFile(targetDirectory);
 
             //kte file ta ruaj dhe ne databaz pervecse ne disk
@@ -126,7 +135,11 @@ public class FileServiceImpl implements FileService {
 
 
             Path targetDir = destinationDir.resolve(fileName);
+
             Files.copy(multipartFile.getInputStream(), targetDir, StandardCopyOption.REPLACE_EXISTING);
+            auditLogService.logAudit("Upload ne direktorine destinacion " , Map.of("Filename" , multipartFile.getOriginalFilename() ,
+                    "Kontwnti i file : " , multipartFile.getContentType() ,
+                    "Size i file" , multipartFile.getSize() , "Pathi ku do ruhet" , destinationDir)) ;
 
             File file = new File();
             file.setFilename(fileName);
@@ -156,12 +169,16 @@ public class FileServiceImpl implements FileService {
 
         Path filePath = Paths.get(file.getPath()).normalize();
 
+
         if (!Files.exists(filePath)) {
             throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
         }
 //.normalize perdoret nqs ka .. . per te treguar direktorine dhe prindin e saj , normalize i eliminon ato
         try {
-            return Files.readAllBytes(filePath);
+            byte [] fileContent = Files.readAllBytes(filePath);
+            auditLogService.logAudit("Download" , Map.of("Id e file qe u shkarkua" , id )) ;
+            return fileContent ;
+
         } catch (IOException e) {
             throw new RuntimeException("Gabim gjate leximit te file: " + e.getMessage());
         }
@@ -179,6 +196,13 @@ public class FileServiceImpl implements FileService {
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + id));
 
+
+
+
+//kur therras find by id me kthen nje proxy dhe jo objektin real , proxy eshte klase dinamike , per te mundesuar
+        //lazing loading te fushave ,kthen vetem ato qe kerkon  , hibernate unporoxy nxjerr objektin real
+        File realFile = (File) Hibernate.unproxy(file);
+
         Path filePath = Paths.get(file.getPath()).normalize();
 
         if (!Files.exists(filePath)) {
@@ -190,7 +214,9 @@ public class FileServiceImpl implements FileService {
 
             Files.delete(filePath);
             fileRepository.deleteById(id);
+            auditLogService.logAudit("Delete" , Map.of("Id e filet qe u fshi " , id )) ;
         } catch (IOException e) {
+            e.printStackTrace();
             throw new RuntimeException("File nuk u fshi dot nga disku: " + filePath);
         }
     }
@@ -203,6 +229,9 @@ public class FileServiceImpl implements FileService {
                     .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
 
+
+
+
             Path oldPath = Paths.get(file.getPath()).normalize();
             String oldFileName = oldPath.getFileName().toString();
 
@@ -211,6 +240,7 @@ public class FileServiceImpl implements FileService {
             //e fundit te filename , pra ajo qe vjen pas pikes se fundit
             String extension = "";
             int dotIndex = oldFileName.lastIndexOf('.');
+
             if (dotIndex > 0) {
                 extension = oldFileName.substring(dotIndex);
             }
@@ -224,9 +254,11 @@ public class FileServiceImpl implements FileService {
 
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
 
-
             file.setFilename(newName);
             file.setPath(newPath.toString());
+
+            auditLogService.logAudit("Rename" , Map.of("fileId" , id , "Emri i vjeter" ,
+                    oldFileName , "Emri i ri i file " , newName)) ;
 
             return fileRepository.save(file);
 
@@ -241,6 +273,9 @@ public class FileServiceImpl implements FileService {
         //e njejte te gjej filen dhe pathin ne baze te id
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
+
+
+
 
         Path oldPath = Paths.get(file.getPath()).normalize();
         Path destDir = this.baseDir.resolve(destinacioni).normalize();
@@ -259,6 +294,8 @@ public class FileServiceImpl implements FileService {
 
 
             file.setPath(newPath.toString());
+            auditLogService.logAudit("Move" , Map.of("fileId" , id , "Destinacioni Fillestar : " ,
+                    oldPath , "Destinacioni ku u zhvendos " , newPath)) ;
             return fileRepository.save(file);
 
         } catch (IOException e) {
@@ -267,36 +304,35 @@ public class FileServiceImpl implements FileService {
 
     }
 
-//    @Override
-//    public File restoreFileFromBackup(Long fileId) {
-//
-//        File file = fileRepository.findById(fileId)
-//                .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + fileId));
-//
-//        Path filePath = Paths.get(file.getPath()).normalize();
-//        String fileName = filePath.getFileName().toString();
-//
-//        Path backupFilePath = this.baseDir.resolve("backups").resolve(file.getFilename());
-//
-//        if(!Files.exists(backupFilePath)) {
-//            throw new RuntimeException("Backup file nuk u gjet me ID: " + fileId);
-//        }
-//        try (Stream<Path> backupFiles = Files.list(backupFilePath)) {
-//            Optional<Path> latestBackup = backupFiles
-//                    .filter(p -> p.getFileName().toString().endsWith(".bak"))
-//                    .max(Comparator.comparing(p -> p.toFile().lastModified()));
-//
-//            if (latestBackup.isEmpty()) {
-//                throw new RuntimeException("Nuk u gjet asnjë backup për file: " + file.getFilename());
-//            }
-//
-//            Files.copy(latestBackup.get(), filePath, StandardCopyOption.REPLACE_EXISTING);
-//
-//            return file;
-//        } catch (IOException e) {
-//            throw new RuntimeException("Gabim gjatë restaurimit nga backup: " + e.getMessage());
-//        }
-//    }
+    public File rollbackToVersion(Long fileId, int versionNumber) {
+        File file = fileRepository.findById(fileId)
+                .orElseThrow(() -> new RuntimeException("File not found"));
+
+        FileVersion version = fileVersionRepository.findByFile_IdOrderByVersionNumberDesc(fileId)
+                .stream().filter(v -> v.getVersionNumber() == versionNumber)
+                .findFirst().orElseThrow(() -> new RuntimeException("Version not found"));
+
+
+
+
+        Path oldPath = Paths.get(file.getPath());
+        Path versionPath = Paths.get(version.getPath());
+
+        try {
+            Files.copy(versionPath, oldPath, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            System.out.println("path + " + oldPath + " -> " + versionPath);
+            throw new RuntimeException("Rollback failed", e);
+        }
+
+
+        file.setFilename(version.getFilename());
+        file.setPath(oldPath.toString());
+        return fileRepository.save(file);
+    }
+
+
+
 
 
 }

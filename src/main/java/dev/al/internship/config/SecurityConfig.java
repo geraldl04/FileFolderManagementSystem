@@ -45,7 +45,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/file/upload", "/file/uploadToPath", "/file/rename",
                                 "/file/download", "/file/save", "/folder/create", "/folder/rename",
-                                "/folder/move", "/file/move").hasAnyRole("USER", "ADMIN")
+                                "/folder/move", "/file/move" , "/file/version").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/file/delete", "/folder/delete").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

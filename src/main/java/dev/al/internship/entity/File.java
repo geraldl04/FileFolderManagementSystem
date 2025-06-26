@@ -12,9 +12,10 @@ public class File {
     //cfare ka nje file ? ka emrin , madhesine , loactionin dhe tipin , pra nqs bej upload ca ehste imazh tekst etc
     //kto jane bazike ka te drejta mbi filet e tjr qe ndoshta shtohen me vone
 
+    // nqs error beje int
     @Id
     @GeneratedValue(strategy  = GenerationType.IDENTITY)
-    private int id;
+    private Long id;
 
 
     @Column(unique = true)

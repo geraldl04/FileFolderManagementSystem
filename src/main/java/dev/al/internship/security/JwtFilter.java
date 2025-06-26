@@ -55,6 +55,7 @@ public class JwtFilter extends OncePerRequestFilter {
 //nqs kemi nje email  nuk eshte i autentikuar , i loguar
         if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
+            //kam vendosur me posjte si principal custom user details , do e perdor per id
             UserDetails userDetails = this.userDetailsService.loadUserByUsername(email);
 
             if (jwtUtil.validateJwtToken(jwt)) {

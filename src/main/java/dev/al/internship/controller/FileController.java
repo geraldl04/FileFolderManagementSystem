@@ -1,12 +1,15 @@
 package dev.al.internship.controller;
 
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.repository.FileRepository;
+import dev.al.internship.security.SecurityUtil;
 import dev.al.internship.service.FileService;
+import dev.al.internship.serviceImpl.AuditLogServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -40,6 +43,8 @@ public class FileController {
     private final FileStorageProperties fileStorageProperties;
     @Autowired
     private FileRepository fileRepository;
+    @Autowired
+    private AuditLogServiceImpl auditLogServiceImpl;
 
     //response entity eshte nje klase qe perfaqson te gjithe http response  , status code , header , body
     //pra perdoret per konfigurimin e http response , eshte generic type
@@ -76,6 +81,7 @@ public class FileController {
                         Map.of("Fshire", true)
                 );
 
+
                 return ResponseEntity.status(HttpStatus.OK).body(response);
 
             } catch (RuntimeException e) {
@@ -89,7 +95,8 @@ public class FileController {
         }
 
     }
-
+//ketu te logAudit nuk e kaloj dot multipartfile spse permban input stream qe psh nuk eshte e serailuzeshme , le te kaloj pjese
+    //te saja
 
     @Operation(summary = "Ben upload nje file ne direktorine baze ")
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -98,6 +105,8 @@ public class FileController {
             if (file != null && !file.isEmpty()) {
                 File fileIUploduar = fileService.uploadFile(file);
                 ApiResponse<File> response = ResponseUtil.success("File u ruajt", fileIUploduar, null);
+              //  logAudit("Upload ne dir baze" , Map.of("file i bere upload " , file )) ;
+
                 return ResponseEntity.status(HttpStatus.CREATED).body(response);
 
             } else {
@@ -110,7 +119,7 @@ public class FileController {
         }
     }
 
-
+//kam shtuar metadata sa per demonstrim
     @PostMapping(value = "/uploadToPath", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Ngarko file ne nje path te caktuar")
     public ResponseEntity<ApiResponse<File>> uploadToPath(
@@ -214,6 +223,7 @@ public class FileController {
                     .filename(fileName)
                     .build());
 
+
             return ResponseEntity
                     .ok()
                     .headers(headers)
@@ -232,6 +242,8 @@ public class FileController {
         try {
             File movedFile = fileService.moveFile(id, destinacioni);
             ApiResponse<File> response = ResponseUtil.success("File u leviz me sukses", movedFile, null);
+
+
             return ResponseEntity.status(HttpStatus.OK).body(response);
 
         } catch (RuntimeException e) {
@@ -239,5 +251,15 @@ public class FileController {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
         }
     }
+
+    @PostMapping("/version")
+    public ResponseEntity<?> rollbackFile(@RequestParam Long fileId, @RequestParam int versionNumber) {
+        File file = fileService.rollbackToVersion(fileId, versionNumber);
+        return ResponseEntity.ok("Rolled back to version: " + versionNumber);
+    }
+
+
+
+
 
 }
