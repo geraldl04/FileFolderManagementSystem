@@ -108,7 +108,7 @@ public class FileServiceImpl implements FileService {
                 File existingFile = existingFileOpt.get();
 
                 if (existingFile.getStatusi() == File.fileStatus.ACTIVE) {
-                    // File is active, cannot upload duplicate
+
                     throw new RuntimeException("Ky file eshtee aktiv ne db ");
                 }
                 try (InputStream inputStream = multipartFile.getInputStream()) {
