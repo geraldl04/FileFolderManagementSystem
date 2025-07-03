@@ -1,18 +1,18 @@
 package dev.al.internship.serviceImpl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.al.internship.entity.File;
-import dev.al.internship.entity.FileStorageProperties;
-import dev.al.internship.entity.FileVersion;
+import dev.al.internship.entity.*;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.repository.FileVersionRepository;
 import dev.al.internship.service.AuditLogService;
+import dev.al.internship.service.EmailService;
 import dev.al.internship.service.FileService;
 import dev.al.internship.service.FileVersionService;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -33,6 +33,10 @@ public class FileServiceImpl implements FileService {
     private final FileRepository fileRepository;
     private final FileStorageProperties fileStorageProperties;
     private final AuditLogService auditLogService;
+
+    @Autowired
+    private EmailService emailService;
+
 
     private final FileVersionRepository fileVersionRepository;
 
@@ -284,7 +288,7 @@ public class FileServiceImpl implements FileService {
 
         Path filePath = Paths.get(file.getPath()).normalize();
 
-
+        CustomUserDetails user = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
 //.normalize perdoret nqs ka .. . per te treguar direktorine dhe prindin e saj , normalize i eliminon ato
         try {
 
@@ -301,6 +305,13 @@ public class FileServiceImpl implements FileService {
                     "FileId", id,
                     "FileName", filePath.getFileName().toString()
             ));
+
+            emailService.sendEmailWithAttachment(
+                    "geraldlita17@gmail.com",
+                    "User-i : " + user.getUsername() + " shkarkoi nje file",
+                    "User me email " + user.getUsername() + " shkarkoi file: " + filePath.getFileName().toString(),
+                    filePath.toString() , filePath.getFileName().toString()
+            );
             return fileContent;
 
 
