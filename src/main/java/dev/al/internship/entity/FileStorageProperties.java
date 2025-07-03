@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 @Data
 public class FileStorageProperties {
 
-
+    private String backupPath ;
     private String rootPath;
     private Boolean allowUserDirs;
     private String maxUploadSize;

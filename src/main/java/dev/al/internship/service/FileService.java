@@ -29,5 +29,5 @@ public interface FileService {
     File moveFile(Long id , String destinacioni) ;
 
 
-    File rollbackToVersion(Long fileId, int versionNumber);
+   //File rollbackToVersion(Long fileId, int versionNumber);
 }

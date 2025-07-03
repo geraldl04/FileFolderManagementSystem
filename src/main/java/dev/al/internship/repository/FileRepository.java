@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -23,5 +24,9 @@ public interface FileRepository extends JpaRepository<File, Long> {
 
     Optional<File> findById(Long id);
 
+    Optional<File> findByFilenameAndPath(String filename, String path);
+
     void deleteById(Long id);
+
+    List<File> findAllByPathStartingWith(String string);
 }

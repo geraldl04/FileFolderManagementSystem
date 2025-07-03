@@ -44,6 +44,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/**", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/file/upload", "/file/uploadToPath", "/file/rename",
+
                                 "/file/download", "/file/save", "/folder/create", "/folder/rename",
                                 "/folder/move", "/file/move" , "/file/version").hasAnyRole("USER", "ADMIN")
                         .requestMatchers("/file/delete", "/folder/delete").hasRole("ADMIN")
@@ -60,7 +61,6 @@ public class SecurityConfig {
 
         return http.build();
     }
-
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();

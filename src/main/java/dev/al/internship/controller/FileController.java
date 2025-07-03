@@ -9,6 +9,7 @@ import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.security.SecurityUtil;
 import dev.al.internship.service.FileService;
+import dev.al.internship.service.FileVersionService;
 import dev.al.internship.serviceImpl.AuditLogServiceImpl;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -45,6 +46,8 @@ public class FileController {
     private FileRepository fileRepository;
     @Autowired
     private AuditLogServiceImpl auditLogServiceImpl;
+    @Autowired
+    private FileVersionService fileVersionService;
 
     //response entity eshte nje klase qe perfaqson te gjithe http response  , status code , header , body
     //pra perdoret per konfigurimin e http response , eshte generic type
@@ -231,8 +234,13 @@ public class FileController {
 
             //me duhet te shttoja IOExecption sepse files.probeContent mund te jape nje excepotion te tille
         } catch (RuntimeException | IOException e) {
+
             ApiResponse<File> response = ResponseUtil.error("Gabim gjate shkarkimit " + e.getMessage(), null);
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(response);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    //nese e heq contentype marr errorin 403 se nuk di si ta serialzioj nje respoonse
+                    //ne formatin json pa ja percaktuar
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(response);
         }
     }
 
@@ -254,9 +262,20 @@ public class FileController {
 
     @PostMapping("/version")
     public ResponseEntity<?> rollbackFile(@RequestParam Long fileId, @RequestParam int versionNumber) {
-        File file = fileService.rollbackToVersion(fileId, versionNumber);
-        return ResponseEntity.ok("Rolled back to version: " + versionNumber);
+        try {
+            fileVersionService.rollbackToVersion(fileId, versionNumber);
+            return ResponseEntity.ok("U be rollback ne versionin: " + versionNumber);
+        } catch (RuntimeException e) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body("Gabim gjate rollback: " + e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Gabim i panjohur: " + e.getMessage());
+        }
     }
+
 
 
 

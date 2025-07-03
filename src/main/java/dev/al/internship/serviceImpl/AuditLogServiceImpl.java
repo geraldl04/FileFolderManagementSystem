@@ -25,7 +25,8 @@ public class AuditLogServiceImpl implements AuditLogService {
         auditLogRepository.save(log);
     }
 
-    //serializimi eshte procesi i kovertimit te nje objekti ne nje format qe mund te ruhet dh etransmetohet lehte , si string apo byte stream
+    //serializimi eshte procesi i kovertimit te nje objekti ne nje format qe mund te ruhet dh etransmetohet lehte ,si
+    // string apo byte stream
     //meqe do e perdorim per cdo endpoint qe ta ruaj ne audit log te krijoj ne metode dhe ta perdor
     //object mapper per te serializuar ne nje Json String te gjithe vlerat Java , ne kete rast map , duke qene se si param merr nje objekt
     public void logAudit(String veprimi, Map<String, Object> parametrat){

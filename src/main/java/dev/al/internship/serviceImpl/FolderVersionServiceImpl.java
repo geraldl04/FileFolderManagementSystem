@@ -1,0 +1,172 @@
+package dev.al.internship.serviceImpl;
+
+import dev.al.internship.entity.*;
+import dev.al.internship.repository.FileRepository;
+import dev.al.internship.repository.FolderRepository;
+import dev.al.internship.repository.FolderVersionRepository;
+import dev.al.internship.service.AuditLogService;
+import dev.al.internship.service.FolderVersionService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@RequiredArgsConstructor
+public class FolderVersionServiceImpl implements FolderVersionService {
+
+    private final FolderVersionRepository folderVersionRepository;
+
+    private final FolderRepository folderRepository;
+
+    @Autowired
+    private final FileStorageProperties fileStorageProperties;
+
+    @Autowired
+    private final FileRepository fileRepository;
+
+//    @Autowired
+//    private final FolderServiceImpl folderServiceImpl;
+    //ikjo me shkaktote circular problem
+    @Autowired
+    private final AuditLogService auditLogService;
+
+    private static final int MAX_VERSIONS = 5;
+
+    @Override
+    public FolderVersion createVersion(Folder folder , String operationType){
+
+        List<FolderVersion> versionet = folderVersionRepository.findByFolder_IdOrderByVersionNumberAsc(folder.getId());
+
+        if(versionet.size() >= MAX_VERSIONS) {
+            //te marr versionin 1
+            FolderVersion versioniIpare = versionet.get(0);
+            folderVersionRepository.delete(versioniIpare);
+
+        }
+//te marr versionin e fundit ne menyre qe kur te shtoj nje tjeter ta incrementoj
+        int latestVersion = folderVersionRepository
+                .findTopByFolder_IdOrderByVersionNumberDesc(folder.getId())
+                .map(FolderVersion::getVersionNumber)
+                .orElse(0);
+//ta shtoj kete version
+
+        FolderVersion version = new FolderVersion();
+        version.setFolder(folder);
+        version.setFolderName(folder.getFolderName());
+        version.setPath(folder.getPath());
+        version.setOperationType(operationType);
+        version.setCreatedAt(LocalDateTime.now());
+        version.setVersionNumber(latestVersion + 1);
+
+        return folderVersionRepository.save(version);
+    }
+
+    @Override
+    public void rollbackToVersion(Long folderId, int versionNumber) {
+
+        Folder folder = folderRepository.findById(folderId)
+                .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
+
+        if(folder.getStatusi()== Folder.folderStatus.ACTIVE){
+            throw new RuntimeException("Folderi eshte aktiv ne databaz nuk behet dot rollback ") ;
+        }
+        FolderVersion version = folderVersionRepository.findByFolder_IdAndVersionNumber(folderId, versionNumber)
+                .orElseThrow(() -> new RuntimeException("FolderVersion nuk u gjet me version number: " + versionNumber));
+
+        Path originalPath = Paths.get(version.getPath()).normalize(); //ku ishte folderi perpara
+        Path backupPath = Paths.get(fileStorageProperties.getBackupPath()) //ku eshte ne backup
+                .resolve(originalPath.getFileName().toString());
+
+        //validimet si tek file
+        if (!Files.exists(backupPath)) {
+            throw new RuntimeException("Backup i folderit nuk ekziston: " + backupPath);
+        }
+
+        if (Files.exists(originalPath)) {
+            throw new RuntimeException("Pathi ku do rikthehet ekziston: " + originalPath);
+        }
+
+        if (!Files.exists(originalPath.getParent())) {
+            throw new RuntimeException("Prindi i path-it nuk ekziston: " + originalPath.getParent());
+        }
+
+       //te thrras metoden qe rikthen rekursivosht e kam perdoru per ti bere copy ne backup kur fshij nje folder
+        try {
+             copyFolderRecursive(backupPath, originalPath);
+
+            // Reactivate folder in DB
+            folder.setStatusi(Folder.folderStatus.ACTIVE);
+            folder.setPath(originalPath.toString());
+            folderRepository.save(folder);
+
+            //ti vendos te gjithe filet ne statusin aktiv
+            List<File> files = fileRepository.findAllByPathStartingWith(originalPath.toString());
+            for (File f : files) {
+                f.setStatusi(File.fileStatus.ACTIVE);
+                fileRepository.save(f);
+            }
+
+            auditLogService.logAudit("ROLLBACK_FOLDER_DELETE", Map.of(
+                    "FolderId", folderId,
+                    "RestoredPath", originalPath.toString()
+            ));
+
+        } catch (RuntimeException e) {
+           //nqs databaza hedh error por krijohet pathi ose folderi , le ta fshij
+            try {
+                // e kam perdor fshirjen
+                if (Files.exists(originalPath)) {
+                    Files.walk(originalPath)
+                            .sorted(Comparator.reverseOrder())
+                            .map(Path::toFile)
+                            .forEach(java.io.File::delete);
+                }
+            } catch (IOException ex) {
+                System.err.println("Deshtoi fshirja e folderit te rikthyer: " + ex.getMessage());
+            }
+            throw new RuntimeException("Gabim gjate rollback: " + e.getMessage());
+        }
+
+
+    }
+
+    //nuk i bej dot copy nje folderi me metoden files .copy se leviz vetem direktorine , duhet ti bej traverse direktorive
+    //per tju bere copy
+    //mund te perdorim fileutils.copydirectory por menyre me e mire dhe me e sigurte keshtu
+    //po perdor SimpleFileVisitor se po te rperdor FIleVisitor do implementoj dhe 2 metodat abstrakte
+    public void copyFolderRecursive(Path source, Path target) {
+        try {
+            //simple visitor i ben extend FileVisitor ku mund te gjejme menyren per fshirjen e folderit , dhe
+            //kopjimin e folderit nga source ne target
+            Files.walkFileTree(source, new SimpleFileVisitor<>() {
+                @Override
+                //thirret  cdo here qe gjendet nje direktori e re
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                    Path targetDir = target.resolve(source.relativize(dir));
+                    Files.createDirectories(targetDir);
+                    return FileVisitResult.CONTINUE;
+                }
+
+                //thirret per cdo file brenda folderit
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                    Path targetFile = target.resolve(source.relativize(file));
+                    Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new RuntimeException("Error gjate kopjimit te folderit: " + e.getMessage(), e);
+        }
+    }
+
+}
+

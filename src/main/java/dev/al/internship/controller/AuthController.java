@@ -112,7 +112,7 @@ import java.time.LocalDateTime;
 
                 return ResponseEntity.ok(new AuthResponse(jwt));
             } catch (Exception e) {
-                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid credentials");
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Kredencialet e vendosura jan gabim");
             }
         }
     }

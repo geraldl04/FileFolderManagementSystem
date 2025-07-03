@@ -4,6 +4,7 @@ import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.Folder;
 import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.service.FolderService;
+import dev.al.internship.service.FolderVersionService;
 import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,9 @@ public class FolderController {
 
     @Autowired
     private FolderService folderService;
+
+    @Autowired
+    private  FolderVersionService folderVersionService;
 
 
     //e njejta menyre kthimi si te file pak a shume copy paste
@@ -95,6 +99,22 @@ public class FolderController {
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body(ResponseUtil.error("Folder nuk u leviz dot " + e.getMessage(), null));
+        }
+    }
+    //e njejta si me filen
+    @PostMapping("/version")
+    public ResponseEntity<?> rollbackFolder(@RequestParam Long folderId, @RequestParam int versionNumber) {
+        try {
+            folderVersionService.rollbackToVersion(folderId, versionNumber);
+            return ResponseEntity.ok("U be rollback në versionin: " + versionNumber);
+            } catch (RuntimeException e) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_REQUEST)
+                    .body("Gabim gjat rollback: " + e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity
+                    .status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Gabim i panjohur: " + e.getMessage());
         }
     }
 }

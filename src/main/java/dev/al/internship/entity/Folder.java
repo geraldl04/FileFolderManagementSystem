@@ -1,10 +1,7 @@
 package dev.al.internship.entity;
 
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
+import jakarta.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -16,7 +13,7 @@ public class Folder {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private int id;
+    private Long id;
 
 //po mendoja qe te shtoja nje liste me file po meqe per mom spo kerkohet po e lej pa te
 
@@ -25,5 +22,13 @@ public class Folder {
     private String path;
 
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Enumerated(EnumType.STRING)
+    private folderStatus statusi = folderStatus.ACTIVE ;
+
+    public enum folderStatus {
+        ACTIVE ,
+        DELETED
+    }
 
 }

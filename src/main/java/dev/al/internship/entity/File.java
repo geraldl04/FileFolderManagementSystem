@@ -8,6 +8,9 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
+@Table(name = "file", uniqueConstraints = {
+        @UniqueConstraint(columnNames = {"filename", "path" })
+})
 public class File {
     //cfare ka nje file ? ka emrin , madhesine , loactionin dhe tipin , pra nqs bej upload ca ehste imazh tekst etc
     //kto jane bazike ka te drejta mbi filet e tjr qe ndoshta shtohen me vone
@@ -17,8 +20,6 @@ public class File {
     @GeneratedValue(strategy  = GenerationType.IDENTITY)
     private Long id;
 
-
-    @Column(unique = true)
     private String filename ;
 
     private Long size ;
@@ -28,5 +29,13 @@ public class File {
     private String path ;
 
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    @Enumerated(EnumType.STRING)
+    private fileStatus statusi = fileStatus.ACTIVE ;
+
+    public enum fileStatus {
+        ACTIVE ,
+        DELETED
+    }
 
 }

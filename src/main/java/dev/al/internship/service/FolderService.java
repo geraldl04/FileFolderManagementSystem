@@ -11,4 +11,5 @@ public interface FolderService {
     void deleteFolder(String path);
 
     Folder moveFolder(String currentPath, String destinationPath);
+
 }

@@ -6,24 +6,24 @@ import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.FileVersion;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.repository.FileVersionRepository;
-import dev.al.internship.security.SecurityUtil;
 import dev.al.internship.service.AuditLogService;
 import dev.al.internship.service.FileService;
 import dev.al.internship.service.FileVersionService;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import org.hibernate.Hibernate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.Map;
+import java.util.Optional;
 
 
 @Service
@@ -38,9 +38,13 @@ public class FileServiceImpl implements FileService {
 
     private Path baseDir;
 
+    private Path backupPath ;
+
     //ne formatet json perdoret ObjectMapper per te serializuar responses , dhe deserialize requests
     @Autowired
     private ObjectMapper objectMapper;
+    @Autowired
+    private FileVersionService fileVersionService;
 
     //perdoret per ti bere mark nje metode dhe i thot spring qe ekzekutoje kete metod pasi ke bere dependency
     //injection por para se klasa te perdoret si service , mund te perdoret vetem nje metode e tille per klase
@@ -48,7 +52,9 @@ public class FileServiceImpl implements FileService {
     @PostConstruct
     public void init() {
         this.baseDir = Paths.get(fileStorageProperties.getRootPath()).toAbsolutePath().normalize();
+        this.backupPath = Paths.get(fileStorageProperties.getBackupPath()).toAbsolutePath().normalize();
         try {
+            Files.createDirectories(backupPath) ;
             Files.createDirectories(baseDir);
         } catch (IOException e) {
             throw new RuntimeException("Nuk u krijua dot direktoria", e);
@@ -66,38 +72,96 @@ public class FileServiceImpl implements FileService {
         return fileRepository.save(file);
     }
 
-
+//ta bej atomic nese deshton databaza te mos behet upload ne direktori
     @Override
+    @Transactional
     public File uploadFile(MultipartFile multipartFile) {
         //te provoj te marr filename duke perdorur met e gatshme te multipartfile interface
-        try {
-            String fileName = multipartFile.getOriginalFilename();
-            if (fileName == null || fileName.isEmpty()) {
-                throw new RuntimeException("File i gabuar");
-            }
 
+        String fileName = multipartFile.getOriginalFilename();
+
+        if (fileName == null || fileName.isEmpty()) {
+            throw new RuntimeException("File i gabuar");
+        }
+
+        Path targetPath = this.baseDir.resolve(fileName).normalize(); //pathi ku do ruhet file ne disk
+
+        if (!targetPath.startsWith(baseDir)) {
+            throw new RuntimeException("Path jashte direktorise baze");
+        }
+        try {
             //resolve kthen pathin qe ka qene der ne ato momente duke i shtuar percaktimi
             //nga resolve qe ne kete rast filename pra C/user/user/desktop/files + /emriFiletQeBehetUpload
+            if (Files.exists(targetPath)) {
+                throw new RuntimeException("Ky file ekziston ne kete direktori  ");
+            }
 
-            Path targetDirectory = this.baseDir.resolve(fileName); //pathi ku do ruhet file ne disk
+            //duke qene se eshte unik ne baze te filename dhe path
+            Optional<File> existingFileOpt = fileRepository.findByFilenameAndPath(fileName, targetPath.toString());
 
-            //kopjo kontentin e file qe do behet upload ne target Directory , nqs ekzisto nje file me te njejtin emer
-            //beji overwrite
-            Files.copy(multipartFile.getInputStream(), targetDirectory, StandardCopyOption.REPLACE_EXISTING);
+            if (existingFileOpt.isPresent()) {
+                File existingFile = existingFileOpt.get();
 
-            auditLogService.logAudit("Upload ne direktorine baze " , Map.of("Filename" , multipartFile.getOriginalFilename() ,
-                    "Kontwnti i file : " , multipartFile.getContentType() , "Size i file" , multipartFile.getSize())) ;
-            // backupFile(targetDirectory);
+                if (existingFile.getStatusi() == File.fileStatus.ACTIVE) {
+                    // File is active, cannot upload duplicate
+                    throw new RuntimeException("Ky file eshtee aktiv ne db ");
+                }
+                try (InputStream inputStream = multipartFile.getInputStream()) {
+                    Files.copy(inputStream, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                }
 
-            //kte file ta ruaj dhe ne databaz pervecse ne disk
-            File file = new File();
-            file.setFilename(fileName);
-            file.setPath(targetDirectory.toString());
-            file.setSize(multipartFile.getSize());
-            file.setType(multipartFile.getContentType());
-            return fileRepository.save(file);
+                existingFile.setStatusi(File.fileStatus.ACTIVE);
+                existingFile.setSize(multipartFile.getSize());
+                existingFile.setType(multipartFile.getContentType());
+                existingFile.setPath(targetPath.toString());
 
-        } catch (IOException e) {
+                auditLogService.logAudit("Upload_File_Success", Map.of(
+                        "Filename", fileName,
+                        "ContentType", multipartFile.getContentType(),
+                        "Size", multipartFile.getSize(),
+                        "Path", targetPath.toString()
+                ));
+                return fileRepository.save(existingFile);
+
+        }try (InputStream inputStream = multipartFile.getInputStream()) {
+                Files.copy(inputStream, targetPath);
+            }
+
+                //kopjo kontentin e file qe do behet upload ne target Directory , nqs ekzisto nje file me te njejtin emer
+                //beji overwrite
+
+                auditLogService.logAudit("Upload_File_Success", Map.of(
+                        "Filename", fileName,
+                        "ContentType", multipartFile.getContentType(),
+                        "Size", multipartFile.getSize(),
+                        "Path", targetPath.toString()
+                ));
+
+                File file = new File();
+                file.setFilename(fileName);
+                file.setPath(targetPath.toString());
+                file.setSize(multipartFile.getSize());
+                file.setType(multipartFile.getContentType());
+                return fileRepository.save(file);
+
+
+
+        } catch (IOException  e) {
+
+            try {
+                if (Files.exists(targetPath)) {
+                    Files.delete(targetPath);
+                }
+            } catch (IOException cleanup) {
+                auditLogService.logAudit("Cleanup_Failure", Map.of(
+                        "Filename", fileName,
+                        "Error", cleanup.getMessage()
+                ));
+            }
+            auditLogService.logAudit("Upload_File_Failure", Map.of(
+                    "Filename", multipartFile.getOriginalFilename(),
+                    "Error", e.getMessage()
+            ));
             throw new RuntimeException("Nuk u be dot upload file .  Error: " + e.getMessage());
         }
     }
@@ -107,39 +171,74 @@ public class FileServiceImpl implements FileService {
     //por se ku e caktojm vete , idea eshte njesoj me uploadin e pare
 
     @Override
+    @Transactional
     public File uploadFileToPath(MultipartFile multipartFile, String pathiRelativ) {
+        String fileName = multipartFile.getOriginalFilename();
+        if (fileName == null || fileName.isEmpty()) {
+            throw new RuntimeException("File i gabuar");
+        }
 
+        //per te ndaluar kalimin ne direktori te tjera
+        if (pathiRelativ.contains("..") || pathiRelativ.contains(":/") ||
+                pathiRelativ.contains("\\") || pathiRelativ.startsWith("/")) {
+            throw new RuntimeException("Permabn karak te ndaluara");
+        }
+
+        //te marr pathin dhe nqs nuk ekzisto mos ta krijoj si direktori  , me pas ti bej resolve sipas emrit te filet qe ti bej copy
+        Path destinationDir = this.baseDir.resolve(pathiRelativ).normalize();
+
+        if (!destinationDir.startsWith(this.baseDir)) {
+            throw new RuntimeException("Pathi eshte jashte direktorise ");
+        }
+
+        if (!Files.exists(destinationDir)) {
+            throw new RuntimeException("Folderi nuk ekziston ");
+        }
+
+        Path targetDir = destinationDir.resolve(fileName);
+
+        boolean ekzistonNeDisk = false ;
+
+        if(Files.exists(targetDir)) {
+            throw new RuntimeException("File me te njejtin emer ndodhet ne direktori ");
+        }
         try {
-            String fileName = multipartFile.getOriginalFilename();
-            if (fileName == null || fileName.isEmpty()) {
-                throw new RuntimeException("File i gabuar");
+
+            // e njejta logjike nese gjendet ui njejti filename dhe filepath ne db beja statusin aktiv
+            Optional<File> existingFileOpt = fileRepository.findByPath(targetDir.toString());
+            if (existingFileOpt .isPresent() ) {
+                File existingFile = existingFileOpt.get();
+                // Overwrite the file content
+                Files.copy(multipartFile.getInputStream(), targetDir, StandardCopyOption.REPLACE_EXISTING);
+
+                ekzistonNeDisk = true ;
+                // Update file metadata and set status to ACTIVE
+                existingFile.setStatusi(File.fileStatus.ACTIVE);
+                existingFile.setSize(multipartFile.getSize());
+                existingFile.setType(multipartFile.getContentType());
+                existingFile.setPath(targetDir.toString());
+
+                auditLogService.logAudit("UploadFileToPath_Update_Success", Map.of(
+                        "Filename", fileName,
+                        "ContentType", multipartFile.getContentType(),
+                        "Size", multipartFile.getSize(),
+                        "Path", targetDir.toString()
+                ));
+
+                return fileRepository.save(existingFile);
             }
-
-
-//per te ndaluar kalimin ne direktori te tjera
-            if (pathiRelativ.contains("..") || pathiRelativ.contains(":/") ||
-                    pathiRelativ.contains("\\") || pathiRelativ.startsWith("/")) {
-                throw new RuntimeException("Permabn karak te ndaluara");
+            if (Files.exists(targetDir)) {
+                throw new RuntimeException("File me te njejtin emer ndodhet ne direktori");
             }
-
-//te marr pathin dhe nqs nuk ekzisto ta krijoj si direktori me pas ti bej resolve sipas emrit te filet qe ti bej copy
-            Path destinationDir = this.baseDir.resolve(pathiRelativ).normalize();
-
-            if (!destinationDir.startsWith(this.baseDir)) {
-                throw new RuntimeException("Pathi eshte jashte direktorise ");
-            }
-
-            if (!Files.exists(destinationDir)) {
-                Files.createDirectories(destinationDir);
-            }
-
-
-            Path targetDir = destinationDir.resolve(fileName);
-
             Files.copy(multipartFile.getInputStream(), targetDir, StandardCopyOption.REPLACE_EXISTING);
-            auditLogService.logAudit("Upload ne direktorine destinacion " , Map.of("Filename" , multipartFile.getOriginalFilename() ,
-                    "Kontwnti i file : " , multipartFile.getContentType() ,
-                    "Size i file" , multipartFile.getSize() , "Pathi ku do ruhet" , destinationDir)) ;
+
+            ekzistonNeDisk = true ;
+            auditLogService.logAudit("UploadFileToPath_Success", Map.of(
+                    "Filename", fileName,
+                    "ContentType", multipartFile.getContentType(),
+                    "Size", multipartFile.getSize(),
+                    "Path", targetDir.toString()
+            ));
 
             File file = new File();
             file.setFilename(fileName);
@@ -149,13 +248,28 @@ public class FileServiceImpl implements FileService {
 
             return fileRepository.save(file);
 
+        } catch (IOException | RuntimeException e) {
 
-        } catch (IOException e) {
+            if(ekzistonNeDisk && Files.exists(targetDir)) {
+
+                try {
+                    Files.delete(targetDir);
+                } catch (IOException fshirjeAtomic) {
+
+                    auditLogService.logAudit("Cleanup_Failure", Map.of(
+                            "Filename", fileName,
+                            "Error", fshirjeAtomic.getMessage() ));
+                }
+            }
+            auditLogService.logAudit("Upload_File_Failure", Map.of(
+                    "Filename", multipartFile.getOriginalFilename(),
+                    "Error", e.getMessage()
+            ));
             throw new RuntimeException("Nuk u be dot upload file .  Error: " + e.getMessage());
         }
 
-
     }
+
 
 
     //pyetje per endren . ketu download behet nga direktoria e gatshme dhe thjesht e kthej ate qe kexoj
@@ -167,19 +281,30 @@ public class FileServiceImpl implements FileService {
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
+
         Path filePath = Paths.get(file.getPath()).normalize();
 
 
-        if (!Files.exists(filePath)) {
-            throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
-        }
 //.normalize perdoret nqs ka .. . per te treguar direktorine dhe prindin e saj , normalize i eliminon ato
         try {
-            byte [] fileContent = Files.readAllBytes(filePath);
-            auditLogService.logAudit("Download" , Map.of("Id e file qe u shkarkua" , id )) ;
-            return fileContent ;
 
-        } catch (IOException e) {
+            if (file.getStatusi() == File.fileStatus.DELETED) {
+                throw new RuntimeException("File me id " + id + " eshte fshire");
+            }
+
+            if (!Files.exists(filePath)) {
+                throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
+            }
+
+            byte [] fileContent = Files.readAllBytes(filePath);
+            auditLogService.logAudit("Download", Map.of(
+                    "FileId", id,
+                    "FileName", filePath.getFileName().toString()
+            ));
+            return fileContent;
+
+
+        } catch ( RuntimeException  | IOException e ) {
             throw new RuntimeException("Gabim gjate leximit te file: " + e.getMessage());
         }
 
@@ -197,73 +322,116 @@ public class FileServiceImpl implements FileService {
                 .orElseThrow(() -> new RuntimeException("File nuk u gjet me ID: " + id));
 
 
-
-
 //kur therras find by id me kthen nje proxy dhe jo objektin real , proxy eshte klase dinamike , per te mundesuar
         //lazing loading te fushave ,kthen vetem ato qe kerkon  , hibernate unporoxy nxjerr objektin real
-        File realFile = (File) Hibernate.unproxy(file);
+//        File realFile = (File) Hibernate.unproxy(file);
 
         Path filePath = Paths.get(file.getPath()).normalize();
 
         if (!Files.exists(filePath)) {
             throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
         }
+        Path backupFilePath = backupPath.resolve(filePath.getFileName()).normalize();
+
         //ta shohim sikur files delete eshte hapi i pare dhe deletebyid eshte hapi i dyte nese files.delete
         //nuk e fshin dot pathin ateher dhe filerepository nuk duhet ta fshije nga databaza i ben rollback per shkak te transactional
         try {
 
+            Files.copy(filePath , backupFilePath , StandardCopyOption.REPLACE_EXISTING) ;
+
             Files.delete(filePath);
-            fileRepository.deleteById(id);
-            auditLogService.logAudit("Delete" , Map.of("Id e filet qe u fshi " , id )) ;
-        } catch (IOException e) {
-            e.printStackTrace();
-            throw new RuntimeException("File nuk u fshi dot nga disku: " + filePath);
+
+
+            fileVersionService.createVersion(file , "Delete") ;
+
+
+            file.setStatusi(File.fileStatus.DELETED);
+
+            fileRepository.save(file);
+            auditLogService.logAudit("Delete", Map.of(
+                    "FileId", id,
+                    "FilePath", filePath.toString()
+            ));
+        } catch (IOException | RuntimeException e) {
+           //nqs databaza me jep nje exception , por file me eshte fshire , le ta rikthej nga backup meqe e
+            //kam ruajtur si fillim aty , atomic move
+            try {
+                if (!Files.exists(filePath) && Files.exists(backupFilePath)) {
+                    Files.copy(backupFilePath, filePath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException restoreEx) {
+
+                throw new RuntimeException("Nuk u fshi dot file dhe nuk u rikthye nga backup: " + restoreEx.getMessage(), restoreEx);
+            }
+
+
+            throw new RuntimeException("Gabim gjate fshirjes se file: " + e.getMessage(), e);
         }
     }
 
     @Override
+    @Transactional
     public File renameFile(Long id, String newName) {
+        File file = fileRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
+
+        if (file.getStatusi() == File.fileStatus.DELETED) {
+            throw new RuntimeException("File eshte i fshire ");
+        }
+        Path oldPath = Paths.get(file.getPath()).normalize();
+        String oldFileName = oldPath.getFileName().toString();
+
+        //duke qene se kur bej rename vetem me id dhe newName , dhe ne id ose newname nuk
+        // nuk percaktohet tipi i dokumentit psh .pdf  , e marr manualisht duke ditur qe filetype  percaktohet ne pjesen
+        //e fundit te filename , pra ajo qe vjen pas pikes se fundit
+        String extension = "";
+        int dotIndex = oldFileName.lastIndexOf('.');
+
+        if (dotIndex > 0) {
+            extension = oldFileName.substring(dotIndex);
+        }
+
+        if (!newName.endsWith(extension)) {
+            newName += extension;
+        }
+
+        Path newPath = oldPath.getParent().resolve(newName).normalize();
+
+        if(Files.exists(newPath)) {
+            throw new RuntimeException("File ekziston me te njejtin emer ") ;
+        }
+
         try {
             //marr filen
-            File file = fileRepository.findById(id)
-                    .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
-
-
-
-
-
-            Path oldPath = Paths.get(file.getPath()).normalize();
-            String oldFileName = oldPath.getFileName().toString();
-
-            //duke qene se kur bej rename vetem me id dhe newName , dhe ne id ose newname nuk
-            // nuk percaktohet tipi i dokumentit psh .pdf  , e marr manualisht duke ditur qe filetype  percaktohet ne pjesen
-            //e fundit te filename , pra ajo qe vjen pas pikes se fundit
-            String extension = "";
-            int dotIndex = oldFileName.lastIndexOf('.');
-
-            if (dotIndex > 0) {
-                extension = oldFileName.substring(dotIndex);
-            }
-
-            if (!newName.endsWith(extension)) {
-                newName += extension;
-            }
-
-
-            Path newPath = oldPath.getParent().resolve(newName).normalize();
+//ta ruaj ne backup me duhet per me vone per rollback
+         //   Files.copy(oldPath , backupPath.resolve(oldFileName).normalize() , StandardCopyOption.REPLACE_EXISTING) ;
 
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
+
+            fileVersionService.createVersion(file , "Rename") ;
 
             file.setFilename(newName);
             file.setPath(newPath.toString());
 
-            auditLogService.logAudit("Rename" , Map.of("fileId" , id , "Emri i vjeter" ,
-                    oldFileName , "Emri i ri i file " , newName)) ;
+            auditLogService.logAudit("Rename", Map.of(
+                    "fileId", id,
+                    "Emri i vjeter", oldFileName,
+                    "Emri i ri i file", newName
+            ));
 
             return fileRepository.save(file);
 
-        } catch (IOException e) {
-            throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            //nqs perseri deshto databaza ktheje aty u ishte mos i bej rename
+            try {
+                if (Files.exists(newPath) && !Files.exists(oldPath)) {
+                    Files.move(newPath, oldPath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException revertEx) {
+                throw new RuntimeException("Nuk u ndryshua dot emri i file dhe nuk u rikthye nga revert: " + revertEx.getMessage(), revertEx);
+            }
+
+            throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage(), e);
         }
     }
 
@@ -274,63 +442,73 @@ public class FileServiceImpl implements FileService {
         File file = fileRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("File me id " + id + " nuk u gjet"));
 
-
-
+        if (file.getStatusi() == File.fileStatus.DELETED) {
+            throw new RuntimeException("File eshte i fshire ");
+        }
 
         Path oldPath = Paths.get(file.getPath()).normalize();
         Path destDir = this.baseDir.resolve(destinacioni).normalize();
 
+        if (!destDir.startsWith(this.baseDir)) {
+            throw new RuntimeException("Destinacioni eshte jashte direktorise baze");
+        }
+        if(!Files.isDirectory(destDir)) {
+            throw new RuntimeException("Destinacioni nuk eshte direktori ");
+        }
 
+        if (!Files.exists(destDir)) {
+            throw new RuntimeException("Folderi destinacion nuk ekziston");
+        }
+
+        Path newPath = destDir.resolve(oldPath.getFileName());
+
+        if(Files.exists(newPath)) {
+            throw new RuntimeException("Ky file ekziston ne kete path ");
+        }
 
         try {
 
-            if (!Files.exists(destDir)) {
-                Files.createDirectories(destDir);
-            }
-
-            Path newPath = destDir.resolve(oldPath.getFileName());
+         //   Files.copy(oldPath , backupPath.resolve(oldPath.getFileName()).normalize() , StandardCopyOption.REPLACE_EXISTING) ;
 
             Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
 
 
+            fileVersionService.createVersion(file , "Move") ;
+
             file.setPath(newPath.toString());
-            auditLogService.logAudit("Move" , Map.of("fileId" , id , "Destinacioni Fillestar : " ,
-                    oldPath , "Destinacioni ku u zhvendos " , newPath)) ;
+
+            auditLogService.logAudit("Move", Map.of(
+                    "fileId", id,
+                    "Destinacioni Fillestar i File", oldPath,
+                    "Destinacioni ku u zhvendos File", newPath
+            ));
             return fileRepository.save(file);
 
-        } catch (IOException e) {
-            throw new RuntimeException("File nuk u leviz dot: " + e.getMessage());
+        } catch (IOException | RuntimeException e) {
+            //nqs perseri deshto databaza ktheje aty u ishte mos i bej rename
+            try {
+                if (Files.exists(newPath) && !Files.exists(oldPath)) {
+                    Files.move(newPath, oldPath, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException revertEx) {
+                throw new RuntimeException("Nuk u ndryshua dot emri i file dhe nuk u rikthye nga revert: " + revertEx.getMessage(), revertEx);
+            }
+
+            throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage(), e);
         }
 
     }
+    //ne preview nje base 64 te filet , zip filet , dhe email kur ben uppload nje user dergohet adminit email
+    //qe eshte bere upload
 
-    public File rollbackToVersion(Long fileId, int versionNumber) {
-        File file = fileRepository.findById(fileId)
-                .orElseThrow(() -> new RuntimeException("File not found"));
+//ngarkimi i file zip , dhe nje file zip
 
-        FileVersion version = fileVersionRepository.findByFile_IdOrderByVersionNumberDesc(fileId)
-                .stream().filter(v -> v.getVersionNumber() == versionNumber)
-                .findFirst().orElseThrow(() -> new RuntimeException("Version not found"));
-
-
-
-
-        Path oldPath = Paths.get(file.getPath());
-        Path versionPath = Paths.get(version.getPath());
-
-        try {
-            Files.copy(versionPath, oldPath, StandardCopyOption.REPLACE_EXISTING);
-        } catch (IOException e) {
-            System.out.println("path + " + oldPath + " -> " + versionPath);
-            throw new RuntimeException("Rollback failed", e);
-        }
-
-
-        file.setFilename(version.getFilename());
-        file.setPath(oldPath.toString());
-        return fileRepository.save(file);
-    }
-
+    //nje email kur regjistrohet guest i shkon email admoin
+    //dhe nje email qe u ngarkua me kete emer en kete path
+    //file qe mund ti bej attach
+    //listim filesh
+    //listim foldersh
+    //te perdor util
 
 
 

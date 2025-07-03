@@ -1,5 +1,6 @@
 package dev.al.internship.repository;
 
+import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileVersion;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
@@ -18,5 +19,6 @@ public interface FileVersionRepository extends JpaRepository<FileVersion, Intege
     List<FileVersion> findByFile_IdOrderByVersionNumberDesc(Long fileId);
     List<FileVersion> findByFile_IdOrderByVersionNumberAsc(Long fileId);
     Optional<FileVersion> findTopByFile_IdOrderByVersionNumberDesc(Long fileId);
-
+    FileVersion findById(Long id);
+     List<FileVersion> findByFile(File file);
 }
