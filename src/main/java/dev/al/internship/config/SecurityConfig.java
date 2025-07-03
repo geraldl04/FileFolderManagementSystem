@@ -78,6 +78,8 @@ public class SecurityConfig {
 
     //kur kerkesa dergohet , objekti i autentikimit shkon ne server dhe dicka qe quhet authentication manager , thrret aut provider
     //by default auth manager handles these
+    //me jep nje warn ne log sepse kur e implementoj ket spring ma len mu controllin e autentikimit
+    //nuk e perdor me userdetailsservice per username.password
     @Bean
     public DaoAuthenticationProvider daoAuthenticationProvider() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();

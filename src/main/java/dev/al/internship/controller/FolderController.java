@@ -153,4 +153,20 @@ public class FolderController {
                     .body(ResponseUtil.error("Gabim gjate listimit te fileve " + e.getMessage(), null));
         }
     }
+    @PostMapping("/zip")
+
+    public ResponseEntity<ApiResponse<String>> zipFolder(@RequestParam String sourceDirPath) {
+        try {
+
+            folderService.ktheFolderNeZip(sourceDirPath);
+            ApiResponse<String> response = ResponseUtil.success("Folder u be zip me sukses", null, null);
+            return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        } catch (RuntimeException e) {
+            ApiResponse<String> errorResponse = ResponseUtil.error("Folder nuk u be dot zip: " + e.getMessage() , null);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorResponse);
+        }
+    }
+
+
+
 }

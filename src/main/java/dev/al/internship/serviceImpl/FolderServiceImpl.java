@@ -10,6 +10,7 @@ import dev.al.internship.repository.FolderRepository;
 import dev.al.internship.service.AuditLogService;
 import dev.al.internship.service.FolderService;
 import dev.al.internship.service.FolderVersionService;
+import dev.al.internship.service.ZipService;
 import jakarta.annotation.PostConstruct;
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -34,6 +35,9 @@ public class FolderServiceImpl implements FolderService {
     @Autowired
     private final AuditLogService auditLogService;
 
+
+    @Autowired
+    private ZipService zipService;
     @Autowired
     private FolderRepository folderRepository;
 
@@ -377,6 +381,33 @@ public class FolderServiceImpl implements FolderService {
             throw new RuntimeException(e);
         } return lista ;
     }
+
+//mund te duhet qe te ruaj nje nje folder zip ne db te shikoj si mund te jete me e mira
+    @Override
+    public void ktheFolderNeZip(String sourceDirPath) {
+     //te marr burimin duke i bere normalize
+        Path sourcePath = baseDir.resolve(sourceDirPath).normalize();
+
+        if (!Files.exists(sourcePath) || !Files.isDirectory(sourcePath)) {
+            throw new RuntimeException("Direktoria burim nuk ekz ose nuk eshte dir" + sourcePath);
+        }
+        //te marr dest
+        String zipFileName = sourcePath.getFileName().toString() + ".zip";
+
+        Path zipPath = sourcePath.getParent().resolve(zipFileName).normalize();
+
+        if (Files.exists(zipPath)) {
+            throw new RuntimeException("Ky zip file ekziston ne kete path " + zipPath);
+        }
+        //therras metoden .
+        zipService.zipDirectory(sourcePath.toString(), zipPath.toString());
+
+        auditLogService.logAudit("ZipFolder_Sukses", Map.of(
+                "SourceDir", sourcePath.toString(),
+                "ZipFilePath", zipPath.toString()
+        ));
+    }
+
 
 
 }

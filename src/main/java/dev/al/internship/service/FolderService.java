@@ -20,5 +20,7 @@ public interface FolderService {
 
     List<FileDto> getFiles(Long folderId) ;
 
+    void ktheFolderNeZip(String sourceDirPath) ;
+
 
 }
