@@ -1,5 +1,7 @@
 package dev.al.internship.controller;
 
+import dev.al.internship.dtos.FileDto;
+import dev.al.internship.dtos.FolderDto;
 import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.Folder;
 import dev.al.internship.entity.ResponseUtil;
@@ -10,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/folder")
@@ -115,6 +119,38 @@ public class FolderController {
             return ResponseEntity
                     .status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("Gabim i panjohur: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/listoFoldera")
+    public ResponseEntity<ApiResponse<List<FolderDto>>> listFolders(@RequestParam Long folderId) {
+        if (folderId == null) {
+            return ResponseEntity.badRequest()
+                    .body(ResponseUtil.error("Folder id nuk mund te jete bosh", null));
+        }
+
+        try {
+            List<FolderDto> folders = folderService.getFolders(folderId);
+            return ResponseEntity.ok(ResponseUtil.success("Folderat u listuan me sukses", folders, null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtil.error("Gabim gjate listimit te folderave " + e.getMessage(), null));
+        }
+    }
+
+    @GetMapping("/listoFileBrendaFolder")
+    public ResponseEntity<ApiResponse<List<FileDto>>> listFile(@RequestParam Long folderId) {
+        if (folderId == null) {
+            return ResponseEntity.badRequest()
+                    .body(ResponseUtil.error("Folder id nuk mund te jete bosh", null));
+        }
+
+        try {
+            List<FileDto> folders = folderService.getFiles(folderId);
+            return ResponseEntity.ok(ResponseUtil.success("Filet u listuan me sukses", folders, null));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(ResponseUtil.error("Gabim gjate listimit te fileve " + e.getMessage(), null));
         }
     }
 }

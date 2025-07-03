@@ -1,5 +1,7 @@
 package dev.al.internship.serviceImpl;
 
+import dev.al.internship.dtos.FileDto;
+import dev.al.internship.dtos.FolderDto;
 import dev.al.internship.entity.File;
 import dev.al.internship.entity.FileStorageProperties;
 import dev.al.internship.entity.Folder;
@@ -19,10 +21,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 
 @Service
@@ -310,6 +309,74 @@ public class FolderServiceImpl implements FolderService {
     }
 
 }
+
+ @Override
+ public List<FolderDto> getFolders(Long folderId){
+
+     Folder folder = folderRepository.findById(folderId)
+             .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
+
+     List<FolderDto> lista = new ArrayList<FolderDto>();
+     if(folder.getStatusi()== Folder.folderStatus.DELETED){
+         throw new RuntimeException("Folderi eshte fshire ne databaz dhe ne disk ") ;
+     }
+
+     Path pathFolder = Paths.get(folder.getPath().toString()).normalize();
+
+     try {
+         Files.walkFileTree(pathFolder, new SimpleFileVisitor<>() {
+             @Override
+             //thirret  cdo here qe gjendet nje direktori e re
+             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                 FolderDto dto = new FolderDto();
+                 dto.setFolderPath(dir.toString());
+                 dto.setFolderName(dir.getFileName().toString());
+
+                 lista.add(dto);
+                 return FileVisitResult.CONTINUE;
+             }
+         });
+     } catch (IOException e) {
+         throw new RuntimeException(e);
+     } return lista ;
+ }
+
+@Override
+    public List<FileDto> getFiles(Long folderId){
+
+        Folder folder = folderRepository.findById(folderId)
+                .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
+
+        List<FileDto> lista = new ArrayList<FileDto>();
+
+        if(folder.getStatusi()== Folder.folderStatus.DELETED){
+            throw new RuntimeException("Folderi eshte fshire ne databaz dhe ne disk ") ;
+        }
+
+        Path pathFolder = Paths.get(folder.getPath().toString()).normalize();
+
+        try {
+            Files.walkFileTree(pathFolder, new SimpleFileVisitor<>() {
+                @Override
+                //thirret  cdo here qe gjendet nje direktori e re
+                public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
+                    return FileVisitResult.CONTINUE;
+                }
+
+                //thirret per cdo file brenda folderit
+                @Override
+                public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                   FileDto dto = new FileDto();
+                   dto.setFolderPath(file.toString());
+                   dto.setFolderName(file.getFileName().toString());
+                   lista.add(dto);
+                    return FileVisitResult.CONTINUE;
+                }
+            });
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        } return lista ;
+    }
 
 
 }

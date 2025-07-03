@@ -11,5 +11,5 @@ public interface FolderRepository extends JpaRepository<Folder, Integer> {
 
     Optional<Folder> findByFolderNameAndPath(String folderName, String path);
 
-    Optional<Folder> findById(Long fileId) ;
+    Optional<Folder> findById(Long folderId) ;
 }

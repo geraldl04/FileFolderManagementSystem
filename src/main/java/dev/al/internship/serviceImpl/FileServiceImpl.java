@@ -1,6 +1,7 @@
 package dev.al.internship.serviceImpl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.al.internship.dtos.FolderDto;
 import dev.al.internship.entity.*;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.repository.FileVersionRepository;
@@ -18,10 +19,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -212,11 +213,11 @@ public class FileServiceImpl implements FileService {
             Optional<File> existingFileOpt = fileRepository.findByPath(targetDir.toString());
             if (existingFileOpt .isPresent() ) {
                 File existingFile = existingFileOpt.get();
-                // Overwrite the file content
+
                 Files.copy(multipartFile.getInputStream(), targetDir, StandardCopyOption.REPLACE_EXISTING);
 
                 ekzistonNeDisk = true ;
-                // Update file metadata and set status to ACTIVE
+
                 existingFile.setStatusi(File.fileStatus.ACTIVE);
                 existingFile.setSize(multipartFile.getSize());
                 existingFile.setType(multipartFile.getContentType());
@@ -253,7 +254,7 @@ public class FileServiceImpl implements FileService {
             return fileRepository.save(file);
 
         } catch (IOException | RuntimeException e) {
-
+//nqs per ndonje arsye krijohet si dir por db hedh nje exception , fshije dir e krijuar
             if(ekzistonNeDisk && Files.exists(targetDir)) {
 
                 try {
@@ -507,6 +508,8 @@ public class FileServiceImpl implements FileService {
 
             throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage(), e);
         }
+
+
 
     }
     //ne preview nje base 64 te filet , zip filet , dhe email kur ben uppload nje user dergohet adminit email
