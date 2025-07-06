@@ -90,19 +90,17 @@ public class FolderServiceImpl implements FolderService {
 
             Optional<Folder> existingFolderOpt = folderRepository.findByFolderNameAndPath
                     (folderPath.getFileName().toString(), folderPath.toString());
-            if (existingFolderOpt.isPresent()) {
 
+            if (existingFolderOpt.isPresent()) {
                 Folder folderiEkzistus = existingFolderOpt.get();
+
                 if (folderiEkzistus.getStatusi() == Folder.folderStatus.ACTIVE) {
                     throw new RuntimeException("Folderi ekziston ne ate path , ne databaze dhe eshte aktiv ");
                 } else {
+
                     Files.createDirectories(folderPath);
-
-                    folderiEkzistus.setPath(folderPath.toString());
                     folderiEkzistus.setStatusi(Folder.folderStatus.ACTIVE);
-                    folderiEkzistus.setFolderName(folderPath.getFileName().toString());
                     folderRepository.save(folderiEkzistus);
-
                     return folderiEkzistus;
                 }
             } else {
@@ -169,6 +167,11 @@ public class FolderServiceImpl implements FolderService {
 
 
             Files.move(currentFolderPath, newFolderPath , StandardCopyOption.ATOMIC_MOVE);
+//kur i bej rename nje folderi duhet ti bej rename pathit te nendirektoriev dhe fileve
+            String pathiIVjeter = currentFolderPath.toString();
+            String pathiIRi = newFolderPath.toString();
+
+            ndryshoPathKurBehetRenameFolderi(pathiIVjeter , pathiIRi) ;
 
 
             folder.setFolderName((newName));
@@ -184,70 +187,145 @@ public class FolderServiceImpl implements FolderService {
 
             return savedFolder;
 
-        }catch (IOException e) {
+        }catch (RuntimeException | IOException e ) {
             throw new RuntimeException("Nuk u be rename folderi: " + e.getMessage());
         }
     }
 
-    @Override
-    public void deleteFolder(String path) {
-
-        try {
-
-            Path currentFolderPath = baseDir.resolve(path).normalize();
-  //kur e bera keshtu me fshihej vetem nese folderi ishte bosh nese ka direktori brenda ateher jo
-//            if(Files.exists(currentFolderPath)) {
-//                Files.delete(currentFolderPath);
+//    @Override
+//    public void deleteFolder(String path) {
+//
+//        try {
+//
+//            Path currentFolderPath = baseDir.resolve(path).normalize();
+//  //kur e bera keshtu me fshihej vetem nese folderi ishte bosh nese ka direktori brenda ateher jo
+////            if(Files.exists(currentFolderPath)) {
+////                Files.delete(currentFolderPath);
+////            }
+//            if (!Files.exists(currentFolderPath)) {
+//                throw new RuntimeException("Folderi qe do te fshish nuk ekziston " + currentFolderPath);
 //            }
-            if (!Files.exists(currentFolderPath)) {
-                throw new RuntimeException("Folderi qe do te fshish nuk ekziston " + currentFolderPath);
-            }
+//
+//            //per ta zgjidhru me duhet te hyj ne te gjitha rruget e folderit dhe ti fshij nga fundi
+//            //walk me kthen nje Stream<pPath> me gjithe skedaret dhe folderat ne menyre rekursive (si me thn te renditura)
+//            //.sorted meqe e rekursive qe femijet te fshihen para duhet rendi reverse
+//            Folder folder = folderRepository.findByPath(currentFolderPath.toString());
+//
+//            if (folder==null ||  (folder.getStatusi() == Folder.folderStatus.DELETED) ) {
+//                throw new RuntimeException("Folderi nuk u gjet ne databaze  " + currentFolderPath);
+//            }
+////walk perdor dfs , run si me than folderin prind me pas cfare ka folderi brenda po ngaqe duhet te fshij femijet
+//            //i bej reverse stream te path
+//            List<File> filesInFolder = fileRepository.findAllByPathStartingWith(currentFolderPath.toString());
+//            for (File file : filesInFolder) {
+//                file.setStatusi(File.fileStatus.DELETED);
+//                fileRepository.save(file);
+//            }
+//
+//            Path pathiPerfundimtar = currentFolderPath.getFileName() ;
+//
+//            Path backupTarget = Paths.get(fileStorageProperties.getBackupPath())
+//                    .resolve(pathiPerfundimtar)
+//                    .normalize();
+//
+//            folderVersionService.copyFolderRecursive(currentFolderPath , backupTarget);
+//
+//            //krijoj versionin ne db , dhe e ruaj si kopje ne backup
+//            folderVersionService.createVersion(folder , "Delete") ;
+//
+////te delete psh nese fshin nje folder duhet te fshihen te gjithe statuset e direktorive qe ka brenda
+//            //ky folder
+//
+//
+//            Files.walk(currentFolderPath )
+//                    .sorted(Comparator.reverseOrder())
+//                    //e kthen cdo path ne file qe te perdoret delete
+//                    .map(Path::toFile)
+//                    .forEach(java.io.File::delete);
+//
+//
+//            folder.setStatusi(Folder.folderStatus.DELETED);
+//            auditLogService.logAudit("DeleteFolder_Sukses", Map.of("Path", currentFolderPath.toString()));
+//
+//        }catch (IOException e) {
+//            throw new RuntimeException("Nuk u fshi dot  folderi: " + e.getMessage());
+//        }
+//
+//    }
+@Override
+public void deleteFolder(String pathh) {
+    try {
+        Path currentFolderPath = baseDir.resolve(pathh).normalize();
 
-            //per ta zgjidhru me duhet te hyj ne te gjitha rruget e folderit dhe ti fshij nga fundi
-            //walk me kthen nje Stream<pPath> me gjithe skedaret dhe folderat ne menyre rekursive (si me thn te renditura)
-            //.sorted meqe e rekursive qe femijet te fshihen para duhet rendi reverse
-            Folder folder = folderRepository.findByPath(currentFolderPath.toString());
-
-            if (folder==null ||  (folder.getStatusi() == Folder.folderStatus.DELETED) ) {
-                throw new RuntimeException("Folderi nuk u gjet ne databaze  " + currentFolderPath);
-            }
-//walk perdor dfs , run si me than folderin prind me pas cfare ka folderi brenda po ngaqe duhet te fshij femijet
-            //i bej reverse stream te path
-            List<File> filesInFolder = fileRepository.findAllByPathStartingWith(currentFolderPath.toString());
-            for (File file : filesInFolder) {
-                file.setStatusi(File.fileStatus.DELETED);
-                fileRepository.save(file);
-            }
-
-            Path pathiPerfundimtar = currentFolderPath.getFileName() ;
-
-            Path backupTarget = Paths.get(fileStorageProperties.getBackupPath())
-                    .resolve(pathiPerfundimtar)
-                    .normalize();
-
-            folderVersionService.copyFolderRecursive(currentFolderPath , backupTarget);
-
-            //krijoj versionin ne db , dhe e ruaj si kopje ne backup
-            folderVersionService.createVersion(folder , "Delete") ;
-
-
-
-
-            Files.walk(currentFolderPath )
-                    .sorted(Comparator.reverseOrder())
-                    //e kthen cdo path ne file qe te perdoret delete
-                    .map(Path::toFile)
-                    .forEach(java.io.File::delete);
-
-
-            folder.setStatusi(Folder.folderStatus.DELETED);
-            auditLogService.logAudit("DeleteFolder_Sukses", Map.of("Path", currentFolderPath.toString()));
-
-        }catch (IOException e) {
-            throw new RuntimeException("Nuk u fshi dot  folderi: " + e.getMessage());
+        if (!Files.exists(currentFolderPath)) {
+            throw new RuntimeException("Folderi qe do te fshish nuk ekziston " + currentFolderPath);
         }
 
+       //te marr folderin prind apo root ne baze te te cilit to bej fshirjen
+        Folder rootFolder = folderRepository.findByPath(currentFolderPath.toString());
+        if (rootFolder == null || rootFolder.getStatusi() == Folder.folderStatus.DELETED) {
+            throw new RuntimeException("Folderi nuk u gjet ne databaze " + currentFolderPath);
+        }
+
+    //kur behet fshirja duhet qe gjithe femijet te fshihen
+        Files.walk(currentFolderPath)
+                .sorted(Comparator.reverseOrder()) //meqe dfs te marr femijet te paret
+                .forEach(path -> {
+                    try {
+                        //nqs do jete direktori do shoh nqs ekziston ne db dhe statusin nuk e ka delete
+                        if (Files.isDirectory(path)) {
+                            Folder folder = folderRepository.findByPath(path.toString());
+                            if (folder != null && folder.getStatusi() != Folder.folderStatus.DELETED) {
+                                folder.setStatusi(Folder.folderStatus.DELETED);
+                                folderRepository.save(folder);
+                            }
+                        } else {
+                            //e njejta vlen per file
+                            File file = fileRepository.findByPath(path.toString())
+                                    .orElseThrow(() ->
+                                            new RuntimeException("File nuk u gjet ne databaze per pathin: " + path));
+                            if ( file.getStatusi() != File.fileStatus.DELETED) {
+                                file.setStatusi(File.fileStatus.DELETED);
+                                fileRepository.save(file);
+                            }
+                        }
+                    } catch (Exception e) {
+                        throw new RuntimeException("Gabim gjate ndrrimit te statusit ne delete" +
+                                "ne funksionin delete folder per pathin " + path + " -> " + e.getMessage());
+                    }
+                });
+
+        //perpara fshirjes duhet ta ruaj ne backup duke perdorur copyFolder recursive qe perdor
+        //file walk me preVisit dhe fileVisit dhe simpleFileVisitor
+        Path folderName = currentFolderPath.getFileName();
+        Path backupTarget = Paths.get(fileStorageProperties.getBackupPath())
+                .resolve(folderName)
+                .normalize();
+        // e kopjoj
+        folderVersionService.copyFolderRecursive(currentFolderPath, backupTarget);
+
+     //krijoj versionin
+        folderVersionService.createVersion(rootFolder, "Delete");
+
+      //ta fshij ne disk
+        Files.walk(currentFolderPath)
+                .sorted(Comparator.reverseOrder())
+                .map(Path::toFile)
+                .forEach(java.io.File::delete);
+
+        //folderi prind do jete deletet
+        rootFolder.setStatusi(Folder.folderStatus.DELETED);
+        folderRepository.save(rootFolder);
+
+        auditLogService.logAudit("DeleteFolder_Sukses",
+                Map.of("Path", currentFolderPath.toString()));
+
+    } catch (IOException e) {
+        throw new RuntimeException("Nuk u fshi dot folderi: " + e.getMessage());
     }
+}
+
+
 
     @Override
     public Folder moveFolder(String currentPath, String destinationPath) {
@@ -290,6 +368,10 @@ public class FolderServiceImpl implements FolderService {
 
             Files.move(source, finalDestination, StandardCopyOption.REPLACE_EXISTING);
 
+            String pathiIVjeter = source.toString();
+            String pathiIRi = finalDestination.toString();
+
+            ndryshoPathKurBehetRenameFolderi(pathiIVjeter , pathiIRi) ;
 
             folder.setPath(finalDestination.toString());
             folder.setFolderName(finalDestination.getFileName().toString());
@@ -383,6 +465,7 @@ public class FolderServiceImpl implements FolderService {
     }
 
 //mund te duhet qe te ruaj nje nje folder zip ne db te shikoj si mund te jete me e mira
+    //un e kam bere qe kur te kthehet ne zip te ruhet si file
     @Override
     public void ktheFolderNeZip(String sourceDirPath) {
      //te marr burimin duke i bere normalize
@@ -394,13 +477,42 @@ public class FolderServiceImpl implements FolderService {
         //te marr dest
         String zipFileName = sourcePath.getFileName().toString() + ".zip";
 
-        Path zipPath = sourcePath.getParent().resolve(zipFileName).normalize();
+        Path zipPath = baseDir.resolve(zipFileName).normalize();
 
         if (Files.exists(zipPath)) {
             throw new RuntimeException("Ky zip file ekziston ne kete path " + zipPath);
         }
         //therras metoden .
         zipService.zipDirectory(sourcePath.toString(), zipPath.toString());
+
+
+        //si te logjika e upload meqe po perdor status active
+        Optional<File> existingFileOpt = fileRepository
+                .findByFilenameAndPath(zipFileName, zipPath.toString());
+//nqs ky zip ka ekzistuar me perpara me te njejten filename dhe path mos e shto si row te ri
+        //por ndryshoja statusin na deleted ne aktiv dhe beje setZip true qe te identifikohet si zip
+        if (existingFileOpt.isPresent()) {
+            File existingFile = existingFileOpt.get();
+            if (existingFile.getStatusi() == File.fileStatus.DELETED) {
+
+                existingFile.setStatusi(File.fileStatus.ACTIVE);
+                existingFile.setSize(zipPath.toFile().length());
+                existingFile.setCreatedAt(LocalDateTime.now());
+                existingFile.setZip(true);
+                fileRepository.save(existingFile);
+            } else {
+                throw new RuntimeException("Zip file ekziston tashme ne kete path: " + zipPath);
+            }
+        } else {
+//perndryshe nese ska ekzistuar krijoje te ri
+            File file = new File();
+            file.setZip(true);
+            file.setFilename(zipFileName);
+            file.setSize(zipPath.toFile().length());
+            file.setStatusi(File.fileStatus.ACTIVE);
+            file.setPath(zipPath.toString());
+            fileRepository.save(file);
+        }
 
         auditLogService.logAudit("ZipFolder_Sukses", Map.of(
                 "SourceDir", sourcePath.toString(),
@@ -409,5 +521,37 @@ public class FolderServiceImpl implements FolderService {
     }
 
 
+    private void ndryshoPathKurBehetRenameFolderi(String pathiIVjeter , String pathiIRi){
+    try {
+        List<Folder> folderatBrendaKetijPathi = folderRepository
+                .findAllByPathStartingWith(pathiIVjeter);
+
+        if(folderatBrendaKetijPathi!=null && folderatBrendaKetijPathi.size()>0) {
+            for(Folder f : folderatBrendaKetijPathi) {
+                if(f.getStatusi() == Folder.folderStatus.ACTIVE) {
+                    String pathiIRiICdoFolderi = f.getPath().toString()
+                            .replace(pathiIVjeter, pathiIRi);
+                    f.setPath(pathiIRiICdoFolderi);
+                    folderRepository.save(f);
+                }
+            }
+        }
+        List<File> filetBrendaKetijPathi = fileRepository
+                .findAllByPathStartingWith(pathiIVjeter);
+
+        if(filetBrendaKetijPathi!=null && filetBrendaKetijPathi.size()>0) {
+            for(File f : filetBrendaKetijPathi) {
+                if(f.getStatusi() == File.fileStatus.ACTIVE) {
+                    String pathiIRiICdoFile = f.getPath().toString()
+                            .replace(pathiIVjeter, pathiIRi);
+                    f.setPath(pathiIRiICdoFile);
+                    fileRepository.save(f);
+                }
+            }
+        }
+    }catch(RuntimeException e) {
+     throw new RuntimeException("Gabim gjate ndryshimit te pathit te direktorive dhe fileve " +
+             "brenda ketij folderi ");}
+    }
 
 }

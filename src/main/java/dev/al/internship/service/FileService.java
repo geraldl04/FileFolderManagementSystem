@@ -1,7 +1,10 @@
 package dev.al.internship.service;
 
 import dev.al.internship.entity.File;
+import dev.al.internship.entity.Folder;
 import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.file.Path;
 
 public interface FileService {
 
@@ -27,6 +30,8 @@ public interface FileService {
     //File restoreFileFromBackup(Long id );
 
     File moveFile(Long id , String destinacioni) ;
+
+     Folder unzipAndSaveAsFolder(String zipFilePath) ;
 
 
    //File rollbackToVersion(Long fileId, int versionNumber);

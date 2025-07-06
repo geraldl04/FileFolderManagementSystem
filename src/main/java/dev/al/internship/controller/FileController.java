@@ -2,10 +2,7 @@ package dev.al.internship.controller;
 
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import dev.al.internship.entity.ApiResponse;
-import dev.al.internship.entity.File;
-import dev.al.internship.entity.FileStorageProperties;
-import dev.al.internship.entity.ResponseUtil;
+import dev.al.internship.entity.*;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.security.SecurityUtil;
 import dev.al.internship.service.FileService;
@@ -275,10 +272,36 @@ public class FileController {
                     .body("Gabim i panjohur: " + e.getMessage());
         }
     }
+    @Operation(summary = "Unzip nje  ZIP file nga nje path ekzistues dhe e ruan si folder ne db")
+    @PostMapping("/unzipFromPath")
+    public ResponseEntity<ApiResponse<Folder>> unzipFromPath(@RequestParam String zipFilePathString) {
+        if (zipFilePathString == null || zipFilePathString.isBlank()) {
+            ApiResponse<Folder> response = ResponseUtil.error("Path i ZIP file është bosh ose null", null);
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
 
+        try {
+            Path zipPath = Paths.get(fileStorageProperties.getRootPath()).resolve(zipFilePathString).normalize();
 
+            if (!Files.exists(zipPath) || !zipPath.toString().endsWith(".zip")) {
+                ApiResponse<Folder> response = ResponseUtil.error("Path nuk ekziston ose nuk është .zip file", null);
+                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+            }
 
+            Folder extractedFolder = fileService.unzipAndSaveAsFolder(zipFilePathString);
 
+            ApiResponse<Folder> response = ResponseUtil.success(
+                    "ZIP file u ekstraktua me sukses",
+                    extractedFolder,
+                    Map.of("ExtractedTo", extractedFolder.getPath())
+            );
+            return ResponseEntity.ok(response);
+
+        } catch (RuntimeException e) {
+            ApiResponse<Folder> response = ResponseUtil.error("Gabim gjatë unzip ose ruajtjes në DB: " + e.getMessage(), null);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
 
 
 }

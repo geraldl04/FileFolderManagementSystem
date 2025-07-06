@@ -1,7 +1,9 @@
 package dev.al.internship.repository;
 
 import dev.al.internship.entity.File;
+import dev.al.internship.entity.Folder;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 
@@ -28,5 +30,8 @@ public interface FileRepository extends JpaRepository<File, Long> {
 
     void deleteById(Long id);
 
-    List<File> findAllByPathStartingWith(String string);
+    //List<File> findAllByPathStartingWith(String string);
+
+    @Query("SELECT f FROM Folder f WHERE f.path LIKE CONCAT(:path, '%')")
+    List<File> findAllByPathStartingWith(String path);
 }

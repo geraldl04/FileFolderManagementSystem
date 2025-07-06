@@ -5,6 +5,7 @@ import dev.al.internship.dtos.FolderDto;
 import dev.al.internship.entity.*;
 import dev.al.internship.repository.FileRepository;
 import dev.al.internship.repository.FileVersionRepository;
+import dev.al.internship.repository.FolderRepository;
 import dev.al.internship.service.AuditLogService;
 import dev.al.internship.service.EmailService;
 import dev.al.internship.service.FileService;
@@ -21,10 +22,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 
 @Service
@@ -37,6 +41,9 @@ public class FileServiceImpl implements FileService {
 
     @Autowired
     private EmailService emailService;
+
+    @Autowired
+    private FolderRepository folderRepository;
 
 
     private final FileVersionRepository fileVersionRepository;
@@ -118,7 +125,6 @@ public class FileServiceImpl implements FileService {
                 existingFile.setStatusi(File.fileStatus.ACTIVE);
                 existingFile.setSize(multipartFile.getSize());
                 existingFile.setType(multipartFile.getContentType());
-                existingFile.setPath(targetPath.toString());
 
                 auditLogService.logAudit("Upload_File_Success", Map.of(
                         "Filename", fileName,
@@ -126,15 +132,18 @@ public class FileServiceImpl implements FileService {
                         "Size", multipartFile.getSize(),
                         "Path", targetPath.toString()
                 ));
+
+                if (fileName.toLowerCase().endsWith(".zip")) {
+                    existingFile.setZip(true);
+                    // unzipAndSave(targetPath);
+                }
                 return fileRepository.save(existingFile);
 
         }try (InputStream inputStream = multipartFile.getInputStream()) {
                 Files.copy(inputStream, targetPath);
             }
-
                 //kopjo kontentin e file qe do behet upload ne target Directory , nqs ekzisto nje file me te njejtin emer
                 //beji overwrite
-
                 auditLogService.logAudit("Upload_File_Success", Map.of(
                         "Filename", fileName,
                         "ContentType", multipartFile.getContentType(),
@@ -147,6 +156,12 @@ public class FileServiceImpl implements FileService {
                 file.setPath(targetPath.toString());
                 file.setSize(multipartFile.getSize());
                 file.setType(multipartFile.getContentType());
+//nqs eshte e tipit zip le t bej unzip
+            if (fileName.toLowerCase().endsWith(".zip")) {
+                file.setZip(true);
+               // unzipAndSave(targetPath);
+            }
+
                 return fileRepository.save(file);
 
 
@@ -186,7 +201,7 @@ public class FileServiceImpl implements FileService {
         //per te ndaluar kalimin ne direktori te tjera
         if (pathiRelativ.contains("..") || pathiRelativ.contains(":/") ||
                 pathiRelativ.contains("\\") || pathiRelativ.startsWith("/")) {
-            throw new RuntimeException("Permabn karak te ndaluara");
+            throw new RuntimeException("Permban karak te ndaluara");
         }
 
         //te marr pathin dhe nqs nuk ekzisto mos ta krijoj si direktori  , me pas ti bej resolve sipas emrit te filet qe ti bej copy
@@ -229,6 +244,11 @@ public class FileServiceImpl implements FileService {
                         "Size", multipartFile.getSize(),
                         "Path", targetDir.toString()
                 ));
+//nqs eshte e tipit zip le ta bej setZip true
+                if (fileName.toLowerCase().endsWith(".zip")) {
+                    existingFile.setZip(true);
+                    // unzipAndSave(targetPath);
+                }
 
                 return fileRepository.save(existingFile);
             }
@@ -251,6 +271,11 @@ public class FileServiceImpl implements FileService {
             file.setSize(multipartFile.getSize());
             file.setType(multipartFile.getContentType());
 
+            //nqs eshte e tipit zip le t bej unzip
+            if (fileName.toLowerCase().endsWith(".zip")) {
+                file.setZip(true);
+                // unzipAndSave(targetPath);
+            }
             return fileRepository.save(file);
 
         } catch (IOException | RuntimeException e) {
@@ -524,6 +549,141 @@ public class FileServiceImpl implements FileService {
     //listim foldersh
     //te perdor util
 
+
+  //per te bere unzip , ideja eshte qe zipi do jete nje file , meqe ashtu e kam percaktuar ,
+    //qe kur te bej zip nje folder te me ruhet si file , tani ti bej unzip . kur ti bej unzip
+    //meqe ne real life do me kthehet ne folder e kam bere qe te ruhet si folder ,
+    //dhe per cdo direktori dhe file te shoh nqs me perpara ky zip eshte bere unzip ne te njejten
+    //direktori me te njejtat filename kerkoji dhe ndryshoji statusin nese jo krijo si
+    //resht te ri ne databaz
+    @Override
+    public Folder unzipAndSaveAsFolder(String zipFilePath) {
+
+        Path pathiZip = this.baseDir.resolve(zipFilePath);
+
+        if (!Files.exists(pathiZip)) {
+            throw new RuntimeException("Ne direktorine baze nuk ekziston pathi : vendos path" +
+                    "te sakte shembull :  gerald/geraldi ");
+        }
+        String zipFileName = pathiZip.getFileName().toString();
+
+        if (!zipFileName.toLowerCase().endsWith(".zip")) {
+            throw new RuntimeException("DO i besh unzip nje file qe nuk eshte i formatit.zip "
+                    + zipFilePath);
+        }
+
+//heq pjeset e fundit si .zip .jar e kam marre nga chati
+        String folderName = pathiZip.getFileName()
+                .toString().replaceFirst("[.][^.]+$", "");
+
+        //ta bej qe folderin si fillim ta jap qe do krijohet ne te njejten dir me zipin
+        Path folderPath = this.baseDir.resolve(folderName);
+
+        if (Files.exists(folderPath)) {
+                throw new RuntimeException("Nuk behet dot unzip ekziston ne kete" +
+                        "direktori nej folder me ate path  " + folderPath);
+        }
+
+        //stream per me lexu zip entries i ben wrap nje input stream , ti ruaj dhe folderat dhe filet
+        try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(pathiZip))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                //pathi i entryt
+                Path entryPath = folderPath.getParent().resolve(entry.getName()).normalize();
+
+                if (entry.isDirectory()) {
+                    Files.createDirectories(entryPath);
+
+                    //nqs gjendet ne databaz ne ket path ne ket emer , beje nga deleted ne active
+                    Optional<Folder> subfolderOpt = folderRepository.findByFolderNameAndPath(
+                            entryPath.getFileName().toString(), entryPath.toString());
+
+                    if (subfolderOpt.isPresent()) {
+                        Folder existing = subfolderOpt.get();
+                        if (existing.getStatusi() == Folder.folderStatus.DELETED) {
+                            existing.setFolderName(entryPath.getFileName().toString());
+                            existing.setStatusi(Folder.folderStatus.ACTIVE);
+                            existing.setPath(entryPath.toString());
+                            folderRepository.save(existing);
+                        }
+                    } else {
+                        //nqs jo krijoje te ri
+                        Folder subFolder = new Folder();
+                        subFolder.setFolderName(entryPath.getFileName().toString());
+                        subFolder.setPath(entryPath.toString());
+                        subFolder.setCreatedAt(LocalDateTime.now());
+                        subFolder.setStatusi(Folder.folderStatus.ACTIVE);
+                        folderRepository.save(subFolder);
+                    }
+
+                } else {
+                    //nqs nuk ekzisto prindi i filet krijoje
+                    if (entryPath.getParent() != null) {
+                        Files.createDirectories(entryPath.getParent());
+                    }
+                    Files.copy(zis, entryPath, StandardCopyOption.REPLACE_EXISTING);
+
+                    String filename = entryPath.getFileName().toString();
+                    Optional<File> existingFileOpt = fileRepository.findByFilenameAndPath(filename, entryPath.toString());
+                    //si per folderin dhe per filen
+                    if (existingFileOpt.isPresent()) {
+                        File existing = existingFileOpt.get();
+                        if (existing.getStatusi() == File.fileStatus.DELETED) {
+                            existing.setStatusi(File.fileStatus.ACTIVE);
+                            existing.setFilename(filename);
+                            existing.setPath(entryPath.toString());
+                            fileRepository.save(existing);
+                        }
+                    } else {
+                        File file = new File();
+                        file.setFilename(filename);
+                        file.setPath(entryPath.toString());
+                        file.setSize(Files.size(entryPath));
+                        file.setType(Files.probeContentType(entryPath));
+                        file.setCreatedAt(LocalDateTime.now());
+                        file.setStatusi(File.fileStatus.ACTIVE);
+                        fileRepository.save(file);
+                    }
+                }
+                zis.closeEntry();
+            }
+
+        } catch (IOException e) {
+            throw new RuntimeException("Error gjate shfryrjes se zip file: " + zipFilePath, e);
+        }
+
+        // folderi root meqq un e kam bere qe te riktheht statusi nese ka ekz me para
+        Optional<Folder> existingFolderOpt = folderRepository.findByFolderNameAndPath(
+                folderPath.getFileName().toString(), folderPath.toString());
+
+        Folder savedFolder;
+
+        if (existingFolderOpt.isPresent()) {
+            Folder folder = existingFolderOpt.get();
+            if (folder.getStatusi() == Folder.folderStatus.DELETED) {
+                folder.setFolderName(folderPath.getFileName().toString());
+                folder.setPath(folderPath.toString());
+                folder.setStatusi(Folder.folderStatus.ACTIVE);
+                savedFolder = folderRepository.save(folder);
+            } else {
+                savedFolder = folder;
+            }
+        } else {
+            Folder folder = new Folder();
+            folder.setFolderName(folderPath.getFileName().toString());
+            folder.setPath(folderPath.toString());
+            folder.setCreatedAt(LocalDateTime.now());
+            folder.setStatusi(Folder.folderStatus.ACTIVE);
+            savedFolder = folderRepository.save(folder);
+        }
+
+        auditLogService.logAudit("Unzip_Success", Map.of(
+                "ZipFile", zipFilePath.toString(),
+                "ExtractedTo", folderPath.toString()
+        ));
+
+        return savedFolder;
+    }
 
 
 

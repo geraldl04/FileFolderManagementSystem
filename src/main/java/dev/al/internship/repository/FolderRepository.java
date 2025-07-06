@@ -2,7 +2,10 @@ package dev.al.internship.repository;
 
 import dev.al.internship.entity.Folder;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface FolderRepository extends JpaRepository<Folder, Integer> {
@@ -12,4 +15,9 @@ public interface FolderRepository extends JpaRepository<Folder, Integer> {
     Optional<Folder> findByFolderNameAndPath(String folderName, String path);
 
     Optional<Folder> findById(Long folderId) ;
+
+//me merr foldera qe e kan pathin si STring path , dhe pjesa e fundit te jete si te doje
+    @Query("SELECT f FROM Folder f WHERE f.path LIKE CONCAT(:path, '%')")
+    List<Folder> findAllByPathStartingWith(String path);
+
 }

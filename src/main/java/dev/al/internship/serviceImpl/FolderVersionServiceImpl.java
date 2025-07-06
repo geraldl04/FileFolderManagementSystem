@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -100,18 +101,29 @@ public class FolderVersionServiceImpl implements FolderVersionService {
 
        //te thrras metoden qe rikthen rekursivosht e kam perdoru per ti bere copy ne backup kur fshij nje folder
         try {
-             copyFolderRecursive(backupPath, originalPath);
+            List<Path> restoredPaths =  copyFolderRecursive(backupPath, originalPath);
 
-            // Reactivate folder in DB
+            // aktivizo folderin ne db
             folder.setStatusi(Folder.folderStatus.ACTIVE);
             folder.setPath(originalPath.toString());
             folderRepository.save(folder);
+//per cdo restored path le t ja ndryshoj statusin fileve dhe direktorive
+            for (Path p : restoredPaths) {
+                String restoredPath = p.toString();
 
-            //ti vendos te gjithe filet ne statusin aktiv
-            List<File> files = fileRepository.findAllByPathStartingWith(originalPath.toString());
-            for (File f : files) {
-                f.setStatusi(File.fileStatus.ACTIVE);
-                fileRepository.save(f);
+
+                Folder fo = folderRepository.findByPath(restoredPath.toString());
+                if (fo != null) {
+                    fo.setStatusi(Folder.folderStatus.ACTIVE);
+                    folderRepository.save(fo);
+                }
+
+
+
+                fileRepository.findByPath(restoredPath).ifPresent(f -> {
+                    f.setStatusi(File.fileStatus.ACTIVE);
+                    fileRepository.save(f);
+                });
             }
 
             auditLogService.logAudit("ROLLBACK_FOLDER_DELETE", Map.of(
@@ -142,8 +154,12 @@ public class FolderVersionServiceImpl implements FolderVersionService {
     //per tju bere copy
     //mund te perdorim fileutils.copydirectory por menyre me e mire dhe me e sigurte keshtu
     //po perdor SimpleFileVisitor se po te rperdor FIleVisitor do implementoj dhe 2 metodat abstrakte
-    public void copyFolderRecursive(Path source, Path target) {
+    @Override
+    public List<Path> copyFolderRecursive(Path source, Path target) {
+        List<Path> restoredPaths = new ArrayList<>();
         try {
+//ti ruj pathet qe do kthehen ne menyr qe te bej aktive vetem kto
+
             //simple visitor i ben extend FileVisitor ku mund te gjejme menyren per fshirjen e folderit , dhe
             //kopjimin e folderit nga source ne target
             Files.walkFileTree(source, new SimpleFileVisitor<>() {
@@ -152,6 +168,7 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) throws IOException {
                     Path targetDir = target.resolve(source.relativize(dir));
                     Files.createDirectories(targetDir);
+                    restoredPaths.add(targetDir);
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -160,12 +177,15 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
                     Path targetFile = target.resolve(source.relativize(file));
                     Files.copy(file, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                    restoredPaths.add(targetFile);
                     return FileVisitResult.CONTINUE;
                 }
             });
         } catch (IOException e) {
             throw new RuntimeException("Error gjate kopjimit te folderit: " + e.getMessage(), e);
         }
+//nqs nuk punon ndrysho kto t pathi listen bane void , po i baj commi ngit
+        return restoredPaths;
     }
 
 }

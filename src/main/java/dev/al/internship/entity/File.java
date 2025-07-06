@@ -38,4 +38,9 @@ public class File {
         DELETED
     }
 
+
+    //po i shtoj keto qe me duhen per zipin
+    @Column(name = "is_zip")
+    private boolean zip = false;
+
 }
