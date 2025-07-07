@@ -47,12 +47,29 @@ public class FileVersionServiceImpl implements FileVersionService {
             fileVersionRepository.delete(versioniIpare);
 
         }
+
 //te marr versionin e fundit ne menyre qe kur te shtoj nje tjeter ta incrementoj
         int latestVersion = fileVersionRepository
                 .findTopByFile_IdOrderByVersionNumberDesc(file.getId())
                 .map(FileVersion::getVersionNumber)
                 .orElse(0);
-//ta shtoj kete version
+
+        int newVersionNumber = latestVersion + 1;
+
+
+        String originalFilename = file.getFilename();
+        String extension = "";
+
+        int dotIndex = originalFilename.lastIndexOf('.');
+        if (dotIndex != -1) {
+            extension = originalFilename.substring(dotIndex);
+            originalFilename = originalFilename.substring(0, dotIndex);
+        }
+
+        String versionedFilename = originalFilename + "_v" + newVersionNumber + extension;
+
+        Path backupFolder = Paths.get(fileStorageProperties.getBackupPath()).normalize();
+        Path backupPath = backupFolder.resolve(versionedFilename);
 
         FileVersion version = new FileVersion();
         version.setFile(file);
@@ -60,7 +77,8 @@ public class FileVersionServiceImpl implements FileVersionService {
         version.setPath(file.getPath());
         version.setOperationType(operationType);
         version.setCreatedAt(LocalDateTime.now());
-        version.setVersionNumber(latestVersion + 1);
+        version.setVersionNumber(newVersionNumber);
+        version.setBackupPath(backupPath.toString());
 
         return fileVersionRepository.save(version);
     }
@@ -183,9 +201,7 @@ public class FileVersionServiceImpl implements FileVersionService {
 //            throw new RuntimeException("File i fshire nuk mund ti behet rename.");
 //        }
         Path pathiParaFshirjes = Paths.get(version.getPath()).normalize();
-        Path pathiIFiletNeFolderinBackup =
-                Paths.get(fileStorageProperties.getBackupPath()).resolve(pathiParaFshirjes.getFileName().toString());
-
+        Path pathiIFiletNeFolderinBackup = Paths.get(version.getBackupPath()).normalize();
         if (!Files.exists(pathiIFiletNeFolderinBackup)) {
             throw new RuntimeException("File nuk u gjet ne backup  me ID: " + fileId);
         }

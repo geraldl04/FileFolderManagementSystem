@@ -8,8 +8,8 @@ import lombok.Data;
 public class FileDto {
 
     @NotBlank
-    private String folderName;
+    private String fileName;
 
     @Email
-    private String folderPath;
+    private String filePath;
 }

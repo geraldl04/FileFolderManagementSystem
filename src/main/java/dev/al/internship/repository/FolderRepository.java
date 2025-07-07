@@ -20,4 +20,13 @@ public interface FolderRepository extends JpaRepository<Folder, Integer> {
     @Query("SELECT f FROM Folder f WHERE f.path LIKE CONCAT(:path, '%')")
     List<Folder> findAllByPathStartingWith(String path);
 
+    Optional<Folder> findByPathAndStatusi(String path, Folder.folderStatus status);
+
+
+    Optional<Folder> findByPathAndFolderNameAndStatusi(String path, String folderName, Folder.folderStatus statusi);
+
+
+
+
+
 }

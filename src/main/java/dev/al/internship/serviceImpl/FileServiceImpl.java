@@ -23,10 +23,7 @@ import java.io.InputStream;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -368,7 +365,20 @@ public class FileServiceImpl implements FileService {
         if (!Files.exists(filePath)) {
             throw new RuntimeException("File nuk ekziston ne disk: " + filePath);
         }
-        Path backupFilePath = backupPath.resolve(filePath.getFileName()).normalize();
+
+  FileVersion version =  fileVersionService.createVersion(file , "Delete") ;
+
+        String originalFilename = filePath.getFileName().toString();
+        String extension = "";
+
+        int dotIndex = originalFilename.lastIndexOf(".");
+        if (dotIndex != -1) {
+            extension = originalFilename.substring(dotIndex);
+            originalFilename = originalFilename.substring(0, dotIndex);
+        }
+
+        String versionedBackupFilename = originalFilename + "_v" + version.getVersionNumber() + extension;
+        Path backupFilePath = backupPath.resolve(versionedBackupFilename).normalize();
 
         //ta shohim sikur files delete eshte hapi i pare dhe deletebyid eshte hapi i dyte nese files.delete
         //nuk e fshin dot pathin ateher dhe filerepository nuk duhet ta fshije nga databaza i ben rollback per shkak te transactional
@@ -379,7 +389,7 @@ public class FileServiceImpl implements FileService {
             Files.delete(filePath);
 
 
-            fileVersionService.createVersion(file , "Delete") ;
+//            fileVersionService.createVersion(file , "Delete") ;
 
 
             file.setStatusi(File.fileStatus.DELETED);
@@ -534,8 +544,6 @@ public class FileServiceImpl implements FileService {
             throw new RuntimeException("Nuk u ndryshua dot emri i file: " + e.getMessage(), e);
         }
 
-
-
     }
     //ne preview nje base 64 te filet , zip filet , dhe email kur ben uppload nje user dergohet adminit email
     //qe eshte bere upload
@@ -684,7 +692,5 @@ public class FileServiceImpl implements FileService {
 
         return savedFolder;
     }
-
-
 
 }

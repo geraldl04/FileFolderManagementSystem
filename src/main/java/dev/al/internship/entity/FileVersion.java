@@ -29,4 +29,6 @@ public class FileVersion {
 
     private String operationType ;
 
+    private String backupPath ;
+
 }

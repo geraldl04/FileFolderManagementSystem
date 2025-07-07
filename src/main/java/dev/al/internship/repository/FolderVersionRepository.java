@@ -16,4 +16,7 @@ public interface FolderVersionRepository extends JpaRepository<FolderVersion, In
     Optional<FolderVersion> findTopByFolder_IdOrderByVersionNumberDesc(Long fileId);
 
     Optional<FolderVersion> findByFolder_IdAndVersionNumber(Long folderId,  int versionNumber);
+
+    void deleteByFolderId(Long folderId);
+
 }

@@ -59,13 +59,31 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 .orElse(0);
 //ta shtoj kete version
 
+        int newVersionNumber = latestVersion + 1;
+
+
+        String originalFilename = folder.getFolderName();
+        String extension = "";
+
+        int dotIndex = originalFilename.lastIndexOf('.');
+        if (dotIndex != -1) {
+            extension = originalFilename.substring(dotIndex);
+            originalFilename = originalFilename.substring(0, dotIndex);
+        }
+
+        String versionedFilename = originalFilename + "_v" + newVersionNumber + extension;
+
+        Path backupFolder = Paths.get(fileStorageProperties.getBackupPath()).normalize();
+        Path backupPath = backupFolder.resolve(versionedFilename);
+
         FolderVersion version = new FolderVersion();
         version.setFolder(folder);
         version.setFolderName(folder.getFolderName());
         version.setPath(folder.getPath());
         version.setOperationType(operationType);
         version.setCreatedAt(LocalDateTime.now());
-        version.setVersionNumber(latestVersion + 1);
+        version.setVersionNumber(newVersionNumber);
+        version.setBackupPath(backupPath.toString());
 
         return folderVersionRepository.save(version);
     }
@@ -83,8 +101,8 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 .orElseThrow(() -> new RuntimeException("FolderVersion nuk u gjet me version number: " + versionNumber));
 
         Path originalPath = Paths.get(version.getPath()).normalize(); //ku ishte folderi perpara
-        Path backupPath = Paths.get(fileStorageProperties.getBackupPath()) //ku eshte ne backup
-                .resolve(originalPath.getFileName().toString());
+        Path backupPath = Paths.get(version.getBackupPath()).normalize() ;//ku eshte ne backup
+
 
         //validimet si tek file
         if (!Files.exists(backupPath)) {

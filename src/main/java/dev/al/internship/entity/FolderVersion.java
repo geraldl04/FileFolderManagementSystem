@@ -27,6 +27,8 @@ public class FolderVersion {
 
     private LocalDateTime createdAt;
 
+    private String backupPath ;
+
     private String operationType ;
 
 }

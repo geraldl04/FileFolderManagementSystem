@@ -21,4 +21,8 @@ public interface FileVersionRepository extends JpaRepository<FileVersion, Intege
     Optional<FileVersion> findTopByFile_IdOrderByVersionNumberDesc(Long fileId);
     FileVersion findById(Long id);
      List<FileVersion> findByFile(File file);
+
+
+
+
 }
