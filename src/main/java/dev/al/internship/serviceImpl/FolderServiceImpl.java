@@ -273,12 +273,30 @@ public void deleteFolder(String pathh) {
         , Folder.folderStatus.ACTIVE).orElseThrow(()-> new RuntimeException("Nuk u gjet folder aktiv per ket path"));
 //rast perjashtimor
 
-        folderRepository.findByPathAndFolderNameAndStatusi(currentFolderPath.toString(),
-                        rootFolder.getFolderName() , Folder.folderStatus.DELETED)
-                .ifPresent(existing -> {
-                    folderVersionRepository.deleteByFolderId(existing.getId());
-                        folderRepository.delete(existing); //fshije nga db
-                });
+        List<Folder> deletedSubfolders = folderRepository
+                .findAllByPathStartingWithAndStatusi(currentFolderPath.toString(), Folder.folderStatus.DELETED);
+
+        for (Folder deletedFolder : deletedSubfolders) {
+
+            List<FolderVersion> versions = folderVersionRepository.findByFolder_IdOrderByVersionNumberDesc(deletedFolder.getId());
+    if(versions.size()>0) {
+        for (FolderVersion version : versions) {
+            Path backupPath = Paths.get(version.getBackupPath()).normalize();
+            try {
+                if (Files.exists(backupPath)) {
+                    Files.walk(backupPath)
+                            .sorted(Comparator.reverseOrder())
+                            .map(Path::toFile)
+                            .forEach(java.io.File::delete);
+                }
+            } catch (IOException e) {
+                System.err.println(" Deshtoi fshirja e backup folderit: " + backupPath + " -> " + e.getMessage());
+            }
+        }
+    }
+            folderVersionRepository.deleteByFolderId(deletedFolder.getId());
+            folderRepository.delete(deletedFolder);
+        }
 
 
     //kur behet fshirja duhet qe gjithe femijet te fshihen
@@ -298,10 +316,11 @@ public void deleteFolder(String pathh) {
                             }
                         } else {
                             //e njejta vlen per file
-                            File file = fileRepository.findByPath(path.toString())
+                            File file = fileRepository.findByPathAndStatusi(path.toString() ,
+                                            File.fileStatus.ACTIVE)
                                     .orElseThrow(() ->
-                                            new RuntimeException("File nuk u gjet ne databaze per pathin: " + path));
-                            if ( file.getStatusi() != File.fileStatus.DELETED) {
+                                            new RuntimeException("File aktiv nuk u gjet ne databaze per pathin: " + path));
+                            if ( file!=null) {
                                 file.setStatusi(File.fileStatus.DELETED);
                                 fileRepository.save(file);
                             }
@@ -334,6 +353,7 @@ public void deleteFolder(String pathh) {
 
         String versionedBackupFilename = originalFilename + "_v" + version.getVersionNumber() + extension;
         Path backupFilePath = backupTarget.resolve(versionedBackupFilename).normalize();
+
         folderVersionService.copyFolderRecursive(currentFolderPath, backupFilePath);
 
 

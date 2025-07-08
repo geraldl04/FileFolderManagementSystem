@@ -34,4 +34,8 @@ public interface FileRepository extends JpaRepository<File, Long> {
 
     @Query("SELECT f FROM File f WHERE f.path LIKE CONCAT(:path, '%')")
     List<File> findAllByPathStartingWith(String path);
+
+    Optional<File> findByPathAndStatusi(String string, File.fileStatus fileStatus);
+
+    Optional<File> findByPathAndFilenameAndStatusi(String restoredPath , String filename, File.fileStatus fileStatus);
 }

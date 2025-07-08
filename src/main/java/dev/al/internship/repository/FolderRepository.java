@@ -26,7 +26,5 @@ public interface FolderRepository extends JpaRepository<Folder, Integer> {
     Optional<Folder> findByPathAndFolderNameAndStatusi(String path, String folderName, Folder.folderStatus statusi);
 
 
-
-
-
+    List<Folder> findAllByPathStartingWithAndStatusi(String string, Folder.folderStatus folderStatus);
 }

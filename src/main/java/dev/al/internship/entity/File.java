@@ -8,8 +8,9 @@ import java.time.LocalDateTime;
 
 @Entity
 @Data
+//mos harro te heqesh created at , e kam vu per me ba prov i diqa
 @Table(name = "file", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"filename", "path" , "statusi" })
+        @UniqueConstraint(columnNames = {"filename", "path" , "statusi"  })
 })
 public class File {
     //cfare ka nje file ? ka emrin , madhesine , loactionin dhe tipin , pra nqs bej upload ca ehste imazh tekst etc

@@ -130,8 +130,9 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 String restoredPath = p.toString();
 
 
-                Folder fo = folderRepository.findByPath(restoredPath.toString());
-                if (fo != null) {
+                Folder fo = folderRepository.findByPath(restoredPath.toString()) ;
+
+                if (fo != null && fo.getStatusi() == Folder.folderStatus.DELETED) {
                     fo.setStatusi(Folder.folderStatus.ACTIVE);
                     folderRepository.save(fo);
                 }
@@ -162,7 +163,8 @@ public class FolderVersionServiceImpl implements FolderVersionService {
             } catch (IOException ex) {
                 System.err.println("Deshtoi fshirja e folderit te rikthyer: " + ex.getMessage());
             }
-            throw new RuntimeException("Gabim gjate rollback: " + e.getMessage());
+            e.printStackTrace(); // Optional, for console debugging
+            throw new RuntimeException("Gabim gjate rollback", e);
         }
 
 
