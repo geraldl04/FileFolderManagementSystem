@@ -73,11 +73,11 @@ import java.time.LocalDateTime;
         @PostMapping("/register")
         public ResponseEntity<?> register(@RequestBody @Valid RegisterRequest request) {
             if (userRepository.findByEmail(request.getEmail()).isPresent()) {
-                return ResponseEntity.status(HttpStatus.CONFLICT).body("Email already in use");
+                return ResponseEntity.status(HttpStatus.CONFLICT).body("Ky email ekziston");
             }
 
             userService.register(request);
-            return ResponseEntity.status(HttpStatus.CREATED).body("User registered successfully");
+            return ResponseEntity.status(HttpStatus.CREATED).body("Perdoruesi u regjistrua me sukses");
         }
 
 

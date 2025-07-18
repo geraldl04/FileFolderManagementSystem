@@ -32,6 +32,8 @@ public class JwtUtil {
                 .setSubject(emaili)
                 .setIssuedAt(new Date())
                 .setExpiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
+                //i shenon jwt token qe do gjeneorhet kete secret key ne baz te alg , ne menyre qe te shtoj security ,
+                //pra nese ne ndonje menyre kapet tokeni , shenjuesi eshte shume me e veshtire te kapet
                 .signWith(SignatureAlgorithm.HS256, jwtSecretKey)
                 //lidhi te gjitha ne nje string
                 .compact();

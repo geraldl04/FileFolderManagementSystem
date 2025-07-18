@@ -1,6 +1,7 @@
 package dev.al.internship.entity;
 
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -39,9 +40,14 @@ public class File {
         DELETED
     }
 
-
     //po i shtoj keto qe me duhen per zipin
     @Column(name = "is_zip")
     private boolean zip = false;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by", nullable = false)
+    @JsonIgnore
+    private User createdBy;
+
 
 }

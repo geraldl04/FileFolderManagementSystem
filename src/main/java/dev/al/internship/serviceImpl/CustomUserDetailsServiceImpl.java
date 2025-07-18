@@ -25,12 +25,12 @@ import java.util.Optional;
         }
        // @Override
         //po perdor email meqe do jete unik
-        //po me dikllte nje error me perpara prandaj e bana kshtu qe te printoj stack trace
+        //po me dilte nje error me perpara prandaj e bana kshtu qe te printoj stack trace
         @Override
         public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
             try {
                 Optional<User> userOpt = userRepository.findByEmail(email);
-                User user = userOpt.orElseThrow(() -> new UsernameNotFoundException("Uuser me email nuk u gjet : " + email));
+                User user = userOpt.orElseThrow(() -> new UsernameNotFoundException("User me email nuk u gjet : " + email));
                 return new CustomUserDetails(user);
             } catch (UsernameNotFoundException ex) {
                 ex.printStackTrace();

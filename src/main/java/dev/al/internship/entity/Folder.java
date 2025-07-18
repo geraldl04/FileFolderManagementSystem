@@ -1,6 +1,7 @@
 package dev.al.internship.entity;
 
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Data;
 
@@ -30,5 +31,16 @@ public class Folder {
         ACTIVE ,
         DELETED
     }
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "created_by", nullable = false)
+    @JsonIgnore
+    //perdor kete json ignore , sepse meqe
+    //ne disa kam kthyer Folder dhe jo folderDto , dhe folderi ka lazy type te useri-t . pra
+    //eshte nje proxy dhe jo nje objekt fully loaded , dhe kur jackson tenton ta serializoje
+    //konfuzohet nga ByteBuddyInterceptor  , ndersa json ignore i thote injoroje kete fushe mos
+    //e serializo
+    private User createdBy;
+
 
 }

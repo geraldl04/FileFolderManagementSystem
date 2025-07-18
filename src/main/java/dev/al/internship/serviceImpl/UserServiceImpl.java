@@ -22,7 +22,7 @@ public class UserServiceImpl implements UserService {
 
     public String register(RegisterRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
-            throw new IllegalArgumentException("Email already registered.");
+            throw new IllegalArgumentException("Ky email ekziston.");
         }
 
         User user = new User();

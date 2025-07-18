@@ -8,7 +8,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface FolderRepository extends JpaRepository<Folder, Integer> {
+public interface FolderRepository extends JpaRepository<Folder, Long> {
 
     Folder findByPath(String path);
 
@@ -19,6 +19,7 @@ public interface FolderRepository extends JpaRepository<Folder, Integer> {
 //me merr foldera qe e kan pathin si STring path , dhe pjesa e fundit te jete si te doje
     @Query("SELECT f FROM Folder f WHERE f.path LIKE CONCAT(:path, '%')")
     List<Folder> findAllByPathStartingWith(String path);
+
 
     Optional<Folder> findByPathAndStatusi(String path, Folder.folderStatus status);
 

@@ -27,16 +27,16 @@ public class FolderVersionServiceImpl implements FolderVersionService {
 
     private final FolderRepository folderRepository;
 
-    @Autowired
+
     private final FileStorageProperties fileStorageProperties;
 
-    @Autowired
+
     private final FileRepository fileRepository;
 
 //    @Autowired
 //    private final FolderServiceImpl folderServiceImpl;
     //ikjo me shkaktote circular problem
-    @Autowired
+
     private final AuditLogService auditLogService;
 
     private static final int MAX_VERSIONS = 5;
@@ -163,7 +163,7 @@ public class FolderVersionServiceImpl implements FolderVersionService {
             } catch (IOException ex) {
                 System.err.println("Deshtoi fshirja e folderit te rikthyer: " + ex.getMessage());
             }
-            e.printStackTrace(); // Optional, for console debugging
+
             throw new RuntimeException("Gabim gjate rollback", e);
         }
 
