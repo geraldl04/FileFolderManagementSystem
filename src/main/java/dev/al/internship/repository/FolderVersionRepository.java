@@ -9,7 +9,10 @@ import java.util.Optional;
 
 public interface FolderVersionRepository extends JpaRepository<FolderVersion, Integer> {
 
-    List<FolderVersion> findByFolder_IdOrderByVersionNumberDesc(Long fileId);
+    //perdor _ per me u fut brenda objektit folder dhe per te gjetur id , perdpret ne nested
+    List<FolderVersion> findByFolder_IdOrderByVersionNumberDesc(Long folderId);
+
+
 
     List<FolderVersion> findByFolder_IdOrderByVersionNumberAsc(Long fileId);
 

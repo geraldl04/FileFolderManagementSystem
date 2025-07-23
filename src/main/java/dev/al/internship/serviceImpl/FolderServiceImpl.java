@@ -177,6 +177,7 @@ public class FolderServiceImpl implements FolderService {
                 throw new AppException("Folder eshte i fshire nuk behet dot rename ", "FOLDER_DELETED", 400);
             }
 
+            FolderVersion version = folderVersionService.createVersion(folder, "Rename");
 
             Files.move(currentFolderPath, newFolderPath , StandardCopyOption.ATOMIC_MOVE);
 //kur i bej rename nje folderi duhet ti bej rename pathit te nendirektoriev dhe fileve
@@ -286,6 +287,8 @@ public void deleteFolder(String pathh) {
                 auditLogService.logAudit("MoveFolder_FolderNukU GjetNeDB", Map.of("Source", source.toString()));
                 throw new RuntimeException("Folder nuk u gjet ne DB  " + source);
             }
+
+            FolderVersion version = folderVersionService.createVersion(folder, "Move");
 
             Files.move(source, finalDestination, StandardCopyOption.REPLACE_EXISTING);
 
@@ -448,7 +451,7 @@ public void deleteFolder(String pathh) {
     }
 
 
-    private void ndryshoPathKurBehetRenameFolderi(String pathiIVjeter , String pathiIRi) {
+    public void ndryshoPathKurBehetRenameFolderi(String pathiIVjeter , String pathiIRi) {
         try {
             Path fromPrefix = Paths.get(pathiIVjeter).normalize();
             Path toPrefix = Paths.get(pathiIRi).normalize();

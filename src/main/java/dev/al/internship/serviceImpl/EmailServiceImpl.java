@@ -60,4 +60,16 @@ public class EmailServiceImpl implements EmailService {
             throw new RuntimeException("Nuk u dergua dot email me attachment  " + e.getMessage());
         }
     }
+
+    @Override
+    public void sendEmail(String to, String subject, String text) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom("geraldlita17@gmail.com");
+        message.setTo(to);
+        message.setSubject(subject);
+        message.setText(text);
+
+        mailSender.send(message);
+    }
 }

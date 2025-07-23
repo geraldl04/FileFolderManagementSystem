@@ -6,8 +6,10 @@ import dev.al.internship.repository.FolderRepository;
 import dev.al.internship.repository.FolderVersionRepository;
 import dev.al.internship.service.AuditLogService;
 import dev.al.internship.service.FolderVersionService;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.ReplaceOverride;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
@@ -40,6 +42,7 @@ public class FolderVersionServiceImpl implements FolderVersionService {
     private final AuditLogService auditLogService;
 
     private static final int MAX_VERSIONS = 5;
+
 
     @Override
     public FolderVersion createVersion(Folder folder , String operationType){
@@ -88,8 +91,102 @@ public class FolderVersionServiceImpl implements FolderVersionService {
         return folderVersionRepository.save(version);
     }
 
-    @Override
-    public void rollbackToVersion(Long folderId, int versionNumber) {
+@Override
+    public void rollbackToVersion(Long folderId , int versionNumber){
+
+        FolderVersion versioni = folderVersionRepository.findByFolder_IdAndVersionNumber(folderId ,
+                versionNumber).orElseThrow(()-> new RuntimeException("Nuk u gjet ky version per kete folder")) ;
+
+        Folder folder = versioni.getFolder();
+
+        switch(versioni.getOperationType()) {
+            case "Rename" :
+                rollbackRename(folder.getId() , versioni) ;
+                break ;
+            case "Move" :
+                rollbackMove(folder.getId() , versioni) ;
+                break ;
+            case "Delete" :
+                rollbackDelete(folder.getId() , versioni) ;
+                break ;
+            default:
+                throw new IllegalStateException("Vlera e panjohur e operationType: " + versioni.getOperationType());
+        }
+    }
+    @Transactional
+    public void rollbackRename(Long folderId , FolderVersion versioni){
+
+        int versionNumber = versioni.getVersionNumber();
+
+        Folder folder = folderRepository.findById(folderId)
+                .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
+
+        if(folder.getStatusi()== Folder.folderStatus.DELETED){
+            throw new RuntimeException("Folderi eshte jo aktiv ne databaz nuk behet dot rollback rename") ;
+        }
+        FolderVersion version = folderVersionRepository.findByFolder_IdAndVersionNumber(folderId, versionNumber)
+                .orElseThrow(() -> new RuntimeException("FolderVersion nuk u gjet me version number: " + versionNumber));
+
+        Path pathiPasRename = Paths.get(folder.getPath()).getParent().resolve(version.getFolderName());
+        Path pathiIFolderit = Paths.get(folder.getPath().toString()) ;
+        if (Files.exists(pathiPasRename)) {
+            throw new RuntimeException("Folder rename nuk behet dot sepse ekziston ne ate direktori " +
+                    "nje folder me ate emer : " + pathiPasRename) ;
+        }
+        try {
+            Files.move(pathiIFolderit , pathiPasRename , StandardCopyOption.ATOMIC_MOVE) ;
+
+            folder.setFolderName(version.getFolderName());
+            folderRepository.save(folder);
+
+            ndryshoPathKurBehetRenameFolderi(pathiIFolderit.toString() , pathiPasRename.toString());
+        }catch (IOException e) {
+            throw new RuntimeException("File system error gjate rollback rename" + e.getMessage(), e);
+        } catch (Exception e) {
+            throw new RuntimeException("Error gjate rollback rename  " + e.getMessage(), e);
+        }
+
+
+    }
+    @Transactional
+    public void rollbackMove(Long folderId , FolderVersion versioni){
+
+        int versionNumber = versioni.getVersionNumber();
+
+        Folder folder = folderRepository.findById(folderId)
+                .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
+
+        if(folder.getStatusi()== Folder.folderStatus.DELETED){
+            throw new RuntimeException("Folderi eshte jo aktiv ne databaz nuk behet dot rollback rename") ;
+        }
+        FolderVersion version = folderVersionRepository.findByFolder_IdAndVersionNumber(folderId, versionNumber)
+                .orElseThrow(() -> new RuntimeException("FolderVersion nuk u gjet me version number: " + versionNumber));
+
+        Path pathiPasRename = Paths.get(version.getPath()) ;
+        Path pathiIFolderit = Paths.get(folder.getPath().toString()) ;
+        if (Files.exists(pathiPasRename)) {
+            throw new RuntimeException("Folder rename nuk behet dot sepse ekziston ne ate direktori " +
+                    "nje folder me ate emer : " + pathiPasRename) ;
+        }
+        try {
+            Files.move(pathiIFolderit , pathiPasRename , StandardCopyOption.ATOMIC_MOVE) ;
+
+            folder.setFolderName(version.getFolderName());
+            folderRepository.save(folder);
+
+            ndryshoPathKurBehetRenameFolderi(pathiIFolderit.toString() , pathiPasRename.toString());
+        }catch (IOException e) {
+            throw new RuntimeException("File system error gjate rollback rename" + e.getMessage(), e);
+        } catch (Exception e) {
+            throw new RuntimeException("Error gjate rollback rename  " + e.getMessage(), e);
+        }
+
+    }
+
+    @Transactional
+    public void rollbackDelete(Long folderId, FolderVersion folderVersion) {
+
+        int versionNumber = folderVersion.getVersionNumber();
 
         Folder folder = folderRepository.findById(folderId)
                 .orElseThrow(() -> new RuntimeException("Folder nuk u gjet me ID: " + folderId));
@@ -208,5 +305,41 @@ public class FolderVersionServiceImpl implements FolderVersionService {
         return restoredPaths;
     }
 
+    public void ndryshoPathKurBehetRenameFolderi(String pathiIVjeter , String pathiIRi) {
+        try {
+            Path fromPrefix = Paths.get(pathiIVjeter).normalize();
+            Path toPrefix = Paths.get(pathiIRi).normalize();
+
+            List<Folder> folders = folderRepository.findAllByPathStartingWith(pathiIVjeter);
+            for (Folder f : folders) {
+                if (f.getStatusi() == Folder.folderStatus.ACTIVE) {
+                    Path oldPath = Paths.get(f.getPath()).normalize();
+                    if (oldPath.startsWith(fromPrefix)) {
+                        //relativize kthen ate qe nuk kan te prebashket 2 pathet
+                        Path relative = fromPrefix.relativize(oldPath);
+                        Path updatedPath = toPrefix.resolve(relative);
+                        f.setPath(updatedPath.toString());
+                        folderRepository.save(f);
+                    }
+                }
+            }
+
+            List<File> files = fileRepository.findAllByPathStartingWith(pathiIVjeter);
+            for (File f : files) {
+                if (f.getStatusi() == File.fileStatus.ACTIVE) {
+                    Path oldPath = Paths.get(f.getPath()).normalize();
+                    if (oldPath.startsWith(fromPrefix)) {
+                        Path relative = fromPrefix.relativize(oldPath);
+                        Path updatedPath = toPrefix.resolve(relative);
+                        f.setPath(updatedPath.toString());
+                        fileRepository.save(f);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            throw new RuntimeException("Gabim gjate ndryshimit te pathit: " + e.getMessage(), e);
+        }
+    }
 }
 

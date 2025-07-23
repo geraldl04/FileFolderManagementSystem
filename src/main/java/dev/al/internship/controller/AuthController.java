@@ -3,7 +3,9 @@ package dev.al.internship.controller;
 import dev.al.internship.dtos.AuthResponse;
 import dev.al.internship.dtos.LoginRequest;
 import dev.al.internship.dtos.RegisterRequest;
+import dev.al.internship.entity.ApiResponse;
 import dev.al.internship.entity.CustomUserDetails;
+import dev.al.internship.entity.ResponseUtil;
 import dev.al.internship.entity.User;
 import dev.al.internship.repository.UserRepository;
 import dev.al.internship.security.JwtUtil;
@@ -13,15 +15,13 @@ import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 
@@ -115,5 +115,10 @@ import java.time.LocalDateTime;
                 return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Kredencialet e vendosura jan gabim");
             }
         }
+
+
+
+
+
     }
 

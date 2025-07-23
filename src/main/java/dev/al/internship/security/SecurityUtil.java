@@ -8,6 +8,7 @@ import dev.al.internship.repository.FileRepository;
 import dev.al.internship.repository.FolderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Primary;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -37,7 +38,12 @@ public class SecurityUtil {
     }
 
     public static User.Role getCurrentUserRole() {
-        return null;
+        User user = getCurrentUser();
+        if (user == null) {
+            new IllegalStateException("Nuk jeni i autentikuar.").printStackTrace();
+            throw new IllegalStateException("Nuk jeni i autentikuar.");
+        }
+        return user.getRole();
     }
     public static boolean isCurrentUserAdmin() {
         User.Role role = getCurrentUserRole();
