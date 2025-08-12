@@ -163,6 +163,11 @@ public class FolderVersionServiceImpl implements FolderVersionService {
                 .orElseThrow(() -> new RuntimeException("FolderVersion nuk u gjet me version number: " + versionNumber));
 
         Path pathiPasRename = Paths.get(version.getPath()) ;
+
+        if (!Files.exists(pathiPasRename.getParent())){
+            throw  new RuntimeException("Folderi prind i folderit qe po behet move nuk ekziston " +
+                    ": " + pathiPasRename.getParent().toString() ) ;
+        }
         Path pathiIFolderit = Paths.get(folder.getPath().toString()) ;
         if (Files.exists(pathiPasRename)) {
             throw new RuntimeException("Folder rename nuk behet dot sepse ekziston ne ate direktori " +
